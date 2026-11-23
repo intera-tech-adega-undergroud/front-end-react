@@ -5,6 +5,15 @@ import iconMoney from "../assets/iconMoney.svg";
 import "./Vendas.css";
 import api, { textoDoErro } from "../services/api";
 
+// Código de cada forma de pagamento no backend (tabela dmsao_forma_pagamento).
+const CODIGO_FORMA_PAGAMENTO = {
+  "PIX": "PIX",
+  "Cartão de Crédito": "CREDITO",
+  "Cartão de Débito": "DEBITO",
+  "Dinheiro": "DINHEIRO",
+  "Fiado": "FIADO"
+}
+
 function VendasPage() {
   const [produtosBanco, setProdutosBanco] = useState([])
   const [resultadosBusca, setResultadosBusca] = useState([]);
@@ -201,12 +210,18 @@ function VendasPage() {
       return
     }
 
-    if (divisaoAtiva) {
-      if (Math.abs(restantePagamentoDividido) > 0.009) {
-        setMensagem("Distribua o valor total entre as formas de pagamento.");
-      } else {
-        setMensagem("A divisão está pronta nesta tela, mas o backend ainda não registra pagamentos divididos.");
-      }
+    if (divisaoAtiva && Math.abs(restantePagamentoDividido) > 0.009) {
+      setMensagem("Distribua o valor total entre as formas de pagamento.");
+      return;
+    }
+
+    if (
+      !divisaoAtiva &&
+      formaPagamento === "Dinheiro" &&
+      valorRecebido !== "" &&
+      Number(valorRecebido) + 0.009 < totalComDesconto
+    ) {
+      setMensagem("O valor recebido é menor que o total da venda.");
       return;
     }
 
@@ -255,6 +270,29 @@ function VendasPage() {
               item.quantidade
 
           }))
+      }
+
+      // Desconto em R$ (o backend grava o tipo e quem autorizou).
+      if (descontoAplicado > 0) {
+        venda.descontoTipo = "VALOR"
+        venda.descontoValor = Number(descontoAplicado.toFixed(2))
+        venda.idFuncionarioDesconto = idFuncionario
+      }
+
+      // Pagamento dividido, ou dinheiro com valor recebido (para registrar o troco).
+      if (divisaoAtiva) {
+        venda.pagamentos = pagamentosDivididos.map(pagamento => ({
+          forma: CODIGO_FORMA_PAGAMENTO[pagamento.formaPagamento],
+          valorRecebido: Number(pagamento.valor)
+        }))
+        venda.formaPagamento = venda.pagamentos[0].forma
+        venda.pago = true
+        venda.idCliente = null
+      } else if (formaPagamento === "Dinheiro" && Number(valorRecebido) > 0) {
+        venda.pagamentos = [{
+          forma: "DINHEIRO",
+          valorRecebido: Number(valorRecebido)
+        }]
       }
 
       await api.post("/eventos/venda", venda, {

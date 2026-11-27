@@ -1,25 +1,14 @@
 import './Header.css'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 
 function Header({avatarSrc, onPerfilClick }) {
 
-  const [nomeUsuario, setNomeUsuario] =
-    useState('')
+  // Lidos uma única vez na montagem (estado inicial), sem efeito.
+  const [nomeUsuario] =
+    useState(() => localStorage.getItem('nomeUsuario') || '')
 
-  const [cargoUsuario, setCargoUsuario] =
-    useState('')
-
-  useEffect(() => {
-
-    setNomeUsuario(
-      localStorage.getItem('nomeUsuario')
-    )
-
-    setCargoUsuario(
-      localStorage.getItem('cargoUsuario')
-    )
-
-  }, [])
+  const [cargoUsuario] =
+    useState(() => localStorage.getItem('cargoUsuario') || '')
 
   return (
     <header className="app-header">

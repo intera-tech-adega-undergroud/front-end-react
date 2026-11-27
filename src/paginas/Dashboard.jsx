@@ -49,11 +49,6 @@ function MonthTick({ x, y, payload }) {
   )
 }
 
-function formatDateBr(dataIso) {
-  if (!dataIso) return '--/--/----'
-  const [ano, mes, dia] = dataIso.split('-')
-  return `${dia}/${mes}/${ano}`
-}
 
 // Formata um objeto Date local diretamente para AAAA-MM-DD ignorando o fuso UTC
 function formatLocalDate(date) {
@@ -228,6 +223,7 @@ function DashboardPage() {
 
     buscarFaturamentoDia()
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Chamada de função ao alterar filtros
@@ -241,17 +237,18 @@ function DashboardPage() {
 
     buscarGrafico()
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startDate, endDate])
 
-  // Obter periodo
-  // Obter periodo
-  useEffect(() => {
+  // Atualiza as datas quando o usuário escolhe outro período (feito no evento, não em efeito).
+  const alterarPeriodo = (novoPeriodo) => {
+    setPeriodo(novoPeriodo)
 
     const hoje = new Date()
     let inicio
     let fim
 
-    switch (periodo) {
+    switch (novoPeriodo) {
       case 'este-mes':
         inicio = new Date(hoje.getFullYear(), hoje.getMonth(), 1)
         fim = hoje
@@ -288,11 +285,9 @@ function DashboardPage() {
         return
     }
 
-    // ===> O SEU NOVO CÓDIGO ENTRA BEM AQUI, SUBSTITUINDO O .toISOString() <===
     setStartDate(formatLocalDate(inicio))
     setEndDate(formatLocalDate(fim))
-
-  }, [periodo])
+  }
 
   const currencyFormatter = (valor) => `R$ ${Number(valor).toLocaleString('pt-BR')}`
 
@@ -368,7 +363,7 @@ function DashboardPage() {
 
         <label className="filter-block">
           <span>Periodo</span>
-          <select value={periodo} onChange={(event) => setPeriodo(event.target.value)}>
+          <select value={periodo} onChange={(event) => alterarPeriodo(event.target.value)}>
             <option value="este-mes">Este Mes</option>
             <option value="mes-passado">Mes Passado</option>
             <option value="esta-semana">Esta Semana</option>

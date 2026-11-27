@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import '../paginas/Colaboradores.css';
 
-function PerfilPage({ nomeUsuario, cargoUsuario, avatarSrc, onUpdate }) {
+function PerfilPage({ nomeUsuario, cargoUsuario, avatarSrc }) {
   const [nome, setNome] = useState(nomeUsuario || '');
   const [avatar, setAvatar] = useState(avatarSrc || '');
   const [senhaAtual, setSenhaAtual] = useState('');

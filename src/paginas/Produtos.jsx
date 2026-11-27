@@ -340,16 +340,6 @@ function ProductsPage() {
       .trim();
   }
 
-  function normalizarTexto(texto) {
-    return String(texto || "")
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z0-9\s]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-  }
-
   function removerPalavrasGenericas(texto) {
     const palavrasGenericas = [
       "cerveja",
@@ -379,7 +369,7 @@ function ProductsPage() {
     const linhaAtual = linhas[indexProduto] || "";
     const proximaLinha = linhas[indexProduto + 1] || "";
 
-    const matchQuantidadeProxima = proximaLinha.match(/quantidade\s*[:\-]?\s*(\d+)/i);
+    const matchQuantidadeProxima = proximaLinha.match(/quantidade\s*[:-]?\s*(\d+)/i);
 
     if (matchQuantidadeProxima) {
       return Number(matchQuantidadeProxima[1]);

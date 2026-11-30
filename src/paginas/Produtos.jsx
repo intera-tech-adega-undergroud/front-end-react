@@ -6,6 +6,7 @@ import iconCaixaEstoque from "../assets/iconCaixaEstoque.png";
 import "../paginas/Produtos.css";
 import iconCaixa from "../assets/iconCaixa.png";
 import api, { textoDoErro, API_TIMEOUT_UPLOAD_MS } from "../services/api";
+import { temPermissao } from "../utils/permissoes";
 
 function ProductsPage() {
   const [produtos, setProdutos] = useState([]);
@@ -829,6 +830,8 @@ function ProductsPage() {
                 <input
                   type="number"
                   value={formEditar.preco}
+                  disabled={!temPermissao("produtos_preco")}
+                  title={temPermissao("produtos_preco") ? undefined : "Você não tem permissão para alterar preços"}
                   onChange={(e) =>
                     setFormEditar({ ...formEditar, preco: e.target.value })
                   }

@@ -4,6 +4,7 @@ import Buscar from "../componentes/Buscar";
 import iconMoney from "../assets/iconMoney.svg";
 import "./Vendas.css";
 import api, { textoDoErro } from "../services/api";
+import { temPermissao } from "../utils/permissoes";
 
 // Código de cada forma de pagamento no backend (tabela dmsao_forma_pagamento).
 const CODIGO_FORMA_PAGAMENTO = {
@@ -152,10 +153,11 @@ function VendasPage() {
 
   // --- CALCULAR TOTAL ---
   const totalCarrinho = carrinho.reduce((acc, item) => acc + (item.preco * item.quantidade), 0);
-  const descontoAplicado = Math.min(
-    Math.max(Number(desconto) || 0, 0),
-    totalCarrinho
-  );
+  // Só quem tem a permissão de desconto aplica; o backend também confere.
+  const podeDarDesconto = temPermissao("vendas_desconto");
+  const descontoAplicado = podeDarDesconto
+    ? Math.min(Math.max(Number(desconto) || 0, 0), totalCarrinho)
+    : 0;
   const totalComDesconto = Math.max(totalCarrinho - descontoAplicado, 0);
   const troco = Math.max((Number(valorRecebido) || 0) - totalComDesconto, 0);
   const totalPagamentosDivididos = pagamentosDivididos.reduce(
@@ -272,11 +274,10 @@ function VendasPage() {
           }))
       }
 
-      // Desconto em R$ (o backend grava o tipo e quem autorizou).
+      // Desconto em R$ (o backend grava quem autorizou: o usuário logado).
       if (descontoAplicado > 0) {
         venda.descontoTipo = "VALOR"
         venda.descontoValor = Number(descontoAplicado.toFixed(2))
-        venda.idFuncionarioDesconto = idFuncionario
       }
 
       // Pagamento dividido, ou dinheiro com valor recebido (para registrar o troco).
@@ -444,18 +445,20 @@ function VendasPage() {
             <strong>R$ {totalCarrinho.toFixed(2)}</strong>
           </div>
 
-          <label className="campo-desconto">
-            Desconto (R$)
-            <input
-              type="number"
-              min="0"
-              max={totalCarrinho}
-              step="0.01"
-              value={desconto}
-              onChange={(event) => setDesconto(event.target.value)}
-              placeholder="0,00"
-            />
-          </label>
+          {podeDarDesconto && (
+            <label className="campo-desconto">
+              Desconto (R$)
+              <input
+                type="number"
+                min="0"
+                max={totalCarrinho}
+                step="0.01"
+                value={desconto}
+                onChange={(event) => setDesconto(event.target.value)}
+                placeholder="0,00"
+              />
+            </label>
+          )}
 
           <div className="financeiro-linha total-final">
             <span>Total</span>

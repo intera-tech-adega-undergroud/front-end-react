@@ -13,6 +13,7 @@ import avatarPadrao from '../assets/avatarPadrao.svg'
 import BotaoDashboard from '../componentes/BotaoDashboard'
 import './Dashboard.css'
 import api from '../services/api'
+import { temPermissao } from '../utils/permissoes'
 
 
 
@@ -61,6 +62,9 @@ function formatLocalDate(date) {
 function DashboardPage() {
   // Armazenamento de token JWT
   const token = localStorage.getItem('tokenAdega')
+
+  // Os números do dashboard vêm do histórico de vendas; sem a permissão o backend responde 403.
+  const podeVerVendas = temPermissao('vendas_historico')
 
   // Dados obtidos
   const [chartData, setChartData] = useState([])
@@ -215,6 +219,8 @@ function DashboardPage() {
   // Chamada de funções assim que a página carrega
   useEffect(() => {
 
+    if (!podeVerVendas) return
+
     buscarGrafico()
 
     buscarRanking()
@@ -228,6 +234,8 @@ function DashboardPage() {
 
   // Chamada de função ao alterar filtros
   useEffect(() => {
+
+    if (!podeVerVendas) return
 
     if (!startDate || !endDate) return
 
@@ -295,6 +303,17 @@ function DashboardPage() {
     if (event.currentTarget.showPicker) {
       event.currentTarget.showPicker()
     }
+  }
+
+  if (!podeVerVendas) {
+    return (
+      <section className="dashboard-screen">
+        <div className="section-dash">
+          <h1 className="dashboard-page-title">Dashboard</h1>
+        </div>
+        <p>Você não tem permissão para ver os números de vendas.</p>
+      </section>
+    )
   }
 
   return (

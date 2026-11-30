@@ -79,7 +79,7 @@ function SystemLayout({ onLogout, nomeUsuario, cargoUsuario, avatarUsuario }) {
 
           <hr />
           
-          {temPermissao('usuarios_criar') && (
+          {temPermissao('usuarios_ver') && (
           <NavLink 
             className={({ isActive }) => isActive ? 'link active' : 'link'} 
             to="/colaboradores"
@@ -87,7 +87,7 @@ function SystemLayout({ onLogout, nomeUsuario, cargoUsuario, avatarUsuario }) {
             <span className="nav-icon">
               <img src={iconColaboradores} alt="Ícone de Colaboradores" />
             </span>
-            Cadastrar Colaborador
+            Colaboradores
           </NavLink>
           )}
           <RouterNavLink 

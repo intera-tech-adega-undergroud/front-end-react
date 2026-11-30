@@ -13,22 +13,22 @@ import PermissionRoute from './routes/PermissionRoute'
 import avatarPadrao from './assets/avatarPadrao.svg'
 import Header from './componentes/Header'
 import VendasPage from './paginas/Vendas'
+import { limparSessao, tokenValido } from './utils/sessao'
 
 function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(
-    () => Boolean(localStorage.getItem('tokenAdega'))
-  );
+  const [isAuthenticated, setIsAuthenticated] = useState(() => {
+    const token = localStorage.getItem('tokenAdega');
+    if (tokenValido(token)) return true;
+    if (token) limparSessao(); // token vencido ou corrompido: começa pelo login
+    return false;
+  });
 
   const handleLogin = () => {
     setIsAuthenticated(true)
   }
 
   const handleLogout = () => {
-    localStorage.removeItem('tokenAdega');
-    localStorage.removeItem('idFuncionario');
-    localStorage.removeItem('nomeUsuario');
-    localStorage.removeItem('cargoUsuario');
-    localStorage.removeItem('permissoesUsuario');
+    limparSessao();
     setIsAuthenticated(false)
   }
 
@@ -62,7 +62,7 @@ function App() {
               <Route path="/produtos" element={<ProductsPage />} />
             </Route>
             <Route path="/perdas" element={<PerdasPage />} />
-            <Route element={<PermissionRoute permissao="usuarios_criar" />}>
+            <Route element={<PermissionRoute permissao="usuarios_ver" />}>
               <Route path="/colaboradores" element={<EmployeesPage />} />
             </Route>
             <Route path="/registrofiado" element={<CreditRecordPage />} />

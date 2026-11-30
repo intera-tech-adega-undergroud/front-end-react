@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "../paginas/Colaboradores.css";
 import api from "../services/api";
+import PermissoesCheckboxes from "../componentes/PermissoesCheckboxes";
+import ListaColaboradores from "../componentes/ListaColaboradores";
+import { TODAS_PERMISSOES, temPermissao } from "../utils/permissoes";
 
 function EmployeesPage() {
 
@@ -19,37 +22,40 @@ function EmployeesPage() {
   const [email, setEmail] = useState("");
   const [erroEmail, setErroEmail] = useState("");
 
-  const todasPermissoes = [
-    "usuarios_ver", "usuarios_criar", "usuarios_editar", "usuarios_desativar", "usuarios_reset",
-    "produtos_ver", "produtos_criar", "produtos_excluir",
-    "estoque_ver", "estoque_entrada", "estoque_ajuste", "estoque_perdas", "estoque_historico",
-    "vendas_registrar", "vendas_desconto", "vendas_cancelar", "vendas_historico"
-  ];
+  // Perfis são só atalhos: marcam as permissões; o acesso real é o das permissões salvas.
+  const [perfis, setPerfis] = useState([]);
+  const [versaoLista, setVersaoLista] = useState(0);
+  const podeCadastrar = temPermissao("usuarios_criar");
 
-  const handleCheckbox = (e) => {
-    const { value, checked } = e.target;
-    if (checked) setPermissoes([...permissoes, value]);
-    else setPermissoes(permissoes.filter(p => p !== value));
-  };
+  useEffect(() => {
+    let ativo = true;
+    if (!podeCadastrar || !temPermissao("usuarios_ver")) return undefined;
+    api
+      .get("/funcionarios/perfis", {
+        headers: { Authorization: `Bearer ${localStorage.getItem("tokenAdega")}` },
+      })
+      .then((resposta) => {
+        if (ativo) setPerfis(resposta.data);
+      })
+      .catch(() => {
+        // Sem os atalhos o cadastro continua funcionando com a seleção manual.
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [podeCadastrar]);
 
   const selecionarTudo = () => {
-    if (permissoes.length === todasPermissoes.length) setPermissoes([]);
-    else setPermissoes(todasPermissoes);
-  };
-
-  const perfis = {
-    admin: todasPermissoes,
-    gerente: [...todasPermissoes],
-    atendente: [
-      "produtos_ver", "estoque_ver",
-      "vendas_registrar", "vendas_desconto", "vendas_historico"
-    ]
+    const concediveis = TODAS_PERMISSOES.filter((codigo) => temPermissao(codigo));
+    if (permissoes.length === concediveis.length) setPermissoes([]);
+    else setPermissoes(concediveis);
   };
 
   const handlePerfil = (e) => {
-    const perfil = e.target.value;
+    const perfil = perfis.find((p) => p.codigo === e.target.value);
     if (!perfil) return setPermissoes([]);
-    if (perfis[perfil]) setPermissoes(perfis[perfil]);
+    // Só marca o que quem cadastra pode conceder.
+    setPermissoes(perfil.permissoes.filter((codigo) => temPermissao(codigo)));
   };
 
   const handleCpf = (e) => {
@@ -185,6 +191,7 @@ function EmployeesPage() {
     setEmail("");
     setSenha("");
     setPermissoes([]);
+    setVersaoLista((n) => n + 1);
 
     setMostrarSucesso(true);
 
@@ -205,8 +212,8 @@ function EmployeesPage() {
 
       <div className="head">
         <div className="title">
-          <h1>Cadastrar Novo Usuário</h1>
-          <p>Crie o acesso de seu colaborador</p>
+          <h1>{podeCadastrar ? "Cadastrar Novo Usuário" : "Colaboradores"}</h1>
+          <p>{podeCadastrar ? "Crie o acesso de seu colaborador" : "Consulte a equipe e seus acessos"}</p>
         </div>
       </div>
 
@@ -223,6 +230,7 @@ function EmployeesPage() {
       )}
 
 
+      {podeCadastrar && (
       <form className="card" onSubmit={handleSubmit}>
         <div className="grid">
 
@@ -311,128 +319,18 @@ function EmployeesPage() {
                 <label>Perfil Rápido</label>
                 <select className="quick" onChange={handlePerfil}>
                   <option value="">Selecione</option>
-                  <option value="admin">Admin</option>
-                  <option value="gerente">Gerente</option>
-                  <option value="atendente">Atendente</option>
+                  {perfis.map((perfil) => (
+                    <option key={perfil.codigo} value={perfil.codigo}>{perfil.nome}</option>
+                  ))}
                 </select>
               </div>
 
               <button type="button" className="btn-link" onClick={selecionarTudo}>
-                {permissoes.length === todasPermissoes.length ? "Desmarcar Tudo" : "Selecionar Tudo"}
+                {permissoes.length === TODAS_PERMISSOES.filter((codigo) => temPermissao(codigo)).length ? "Desmarcar Tudo" : "Selecionar Tudo"}
               </button>
             </div>
 
-            <div className="perm-grid">
-
-              {/* USUÁRIOS */}
-              <fieldset>
-                <legend>Usuários</legend>
-
-                <label className="check">
-                  <input type="checkbox" value="usuarios_ver" checked={permissoes.includes("usuarios_ver")} onChange={handleCheckbox} />
-                  <span>Visualizar usuários</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="usuarios_criar" checked={permissoes.includes("usuarios_criar")} onChange={handleCheckbox} />
-                  <span>Cadastrar usuários</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="usuarios_editar" checked={permissoes.includes("usuarios_editar")} onChange={handleCheckbox} />
-                  <span>Editar usuários</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="usuarios_desativar" checked={permissoes.includes("usuarios_desativar")} onChange={handleCheckbox} />
-                  <span>Desativar / ativar usuários</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="usuarios_reset" checked={permissoes.includes("usuarios_reset")} onChange={handleCheckbox} />
-                  <span>Redefinir senha</span>
-                </label>
-              </fieldset>
-
-
-              {/* PRODUTOS */}
-              <fieldset>
-                <legend>Produtos</legend>
-
-                <label className="check">
-                  <input type="checkbox" value="produtos_ver" checked={permissoes.includes("produtos_ver")} onChange={handleCheckbox} />
-                  <span>Visualizar produtos</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="produtos_criar" checked={permissoes.includes("produtos_criar")} onChange={handleCheckbox} />
-                  <span>Cadastrar produtos</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="produtos_excluir" checked={permissoes.includes("produtos_excluir")} onChange={handleCheckbox} />
-                  <span>Excluir / inativar produtos</span>
-                </label>
-              </fieldset>
-
-
-              {/* ESTOQUE */}
-              <fieldset>
-                <legend>Estoque</legend>
-
-                <label className="check">
-                  <input type="checkbox" value="estoque_ver" checked={permissoes.includes("estoque_ver")} onChange={handleCheckbox} />
-                  <span>Visualizar estoque</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="estoque_entrada" checked={permissoes.includes("estoque_entrada")} onChange={handleCheckbox} />
-                  <span>Entrada / recebimento</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="estoque_ajuste" checked={permissoes.includes("estoque_ajuste")} onChange={handleCheckbox} />
-                  <span>Ajuste manual</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="estoque_perdas" checked={permissoes.includes("estoque_perdas")} onChange={handleCheckbox} />
-                  <span>Perdas / quebras</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="estoque_historico" checked={permissoes.includes("estoque_historico")} onChange={handleCheckbox} />
-                  <span>Histórico de movimentações</span>
-                </label>
-              </fieldset>
-
-
-              {/* VENDAS */}
-              <fieldset>
-                <legend>Vendas</legend>
-
-                <label className="check">
-                  <input type="checkbox" value="vendas_registrar" checked={permissoes.includes("vendas_registrar")} onChange={handleCheckbox} />
-                  <span>Registrar venda</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="vendas_desconto" checked={permissoes.includes("vendas_desconto")} onChange={handleCheckbox} />
-                  <span>Aplicar desconto</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="vendas_cancelar" checked={permissoes.includes("vendas_cancelar")} onChange={handleCheckbox} />
-                  <span>Cancelar venda</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="vendas_historico" checked={permissoes.includes("vendas_historico")} onChange={handleCheckbox} />
-                  <span>Histórico de vendas</span>
-                </label>
-              </fieldset>
-
-            </div>
+            <PermissoesCheckboxes selecionadas={permissoes} onAlterar={setPermissoes} />
           </div>
 
         </div>
@@ -447,6 +345,9 @@ function EmployeesPage() {
         </div>
 
       </form>
+      )}
+
+      {temPermissao("usuarios_ver") && <ListaColaboradores versao={versaoLista} />}
     </section>
   );
 }

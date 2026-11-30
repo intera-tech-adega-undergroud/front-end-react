@@ -10,3 +10,47 @@ export function obterPermissoes() {
 export function temPermissao(codigo) {
   return obterPermissoes().includes(codigo);
 }
+
+// Permissões agrupadas para as telas de cadastro e edição. Os códigos são os do backend.
+export const GRUPOS_PERMISSAO = [
+  {
+    titulo: 'Usuários',
+    itens: [
+      ['usuarios_ver', 'Visualizar usuários'],
+      ['usuarios_criar', 'Cadastrar usuários'],
+      ['usuarios_editar', 'Editar usuários'],
+      ['usuarios_desativar', 'Desativar / ativar usuários'],
+      ['usuarios_reset', 'Redefinir senha'],
+    ],
+  },
+  {
+    titulo: 'Produtos',
+    itens: [
+      ['produtos_ver', 'Visualizar produtos'],
+      ['produtos_criar', 'Cadastrar produtos'],
+      ['produtos_preco', 'Alterar preços'],
+      ['produtos_excluir', 'Excluir / inativar produtos'],
+    ],
+  },
+  {
+    titulo: 'Estoque',
+    itens: [
+      ['estoque_ver', 'Visualizar estoque'],
+      ['estoque_entrada', 'Entrada / recebimento'],
+      ['estoque_ajuste', 'Ajuste manual'],
+      ['estoque_perdas', 'Perdas / quebras'],
+      ['estoque_historico', 'Histórico de movimentações'],
+    ],
+  },
+  {
+    titulo: 'Vendas',
+    itens: [
+      ['vendas_registrar', 'Registrar venda'],
+      ['vendas_desconto', 'Aplicar desconto'],
+      ['vendas_cancelar', 'Cancelar venda'],
+      ['vendas_historico', 'Histórico de vendas e dashboard'],
+    ],
+  },
+]
+
+export const TODAS_PERMISSOES = GRUPOS_PERMISSAO.flatMap((grupo) => grupo.itens.map(([codigo]) => codigo))

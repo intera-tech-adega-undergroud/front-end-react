@@ -657,3 +657,66 @@ td {
     width: 100%;
   }
 }
+/* Caixa, operador e responsável da venda */
+.pdv-caixa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 20px;
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  background: #191d23;
+  border: 1px solid rgba(255, 255, 255, 0.035);
+  border-radius: 12px;
+}
+
+.pdv-caixa-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 190px;
+  color: #c5cbd3;
+  font-size: 13px;
+}
+
+.pdv-caixa-campo strong {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+  color: #ffffff;
+  font-size: 15px;
+}
+
+.pdv-caixa-campo select {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid #39414b;
+  border-radius: 8px;
+  outline: none;
+  background: #303740;
+  color: #ffffff;
+}
+
+.pdv-caixa-campo select:focus {
+  border-color: #4ade80;
+}
+
+.pdv-caixa-aviso {
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 1px solid rgba(250, 204, 21, 0.5);
+  border-radius: 10px;
+  background: rgba(250, 204, 21, 0.1);
+  color: #fde68a;
+  font-size: 14px;
+}
+
+.pdv-caixa-aviso a {
+  color: #4ade80;
+  font-weight: 700;
+}
+
+.btn-finalizar:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

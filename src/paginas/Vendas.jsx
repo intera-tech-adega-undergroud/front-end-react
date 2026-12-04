@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { Plus, ShoppingCart, Trash2, User } from "lucide-react";
 import Buscar from "../componentes/Buscar";
 import iconMoney from "../assets/iconMoney.svg";
@@ -7,6 +8,13 @@ import api, { textoDoErro } from "../services/api";
 import { temPermissao } from "../utils/permissoes";
 
 // Código de cada forma de pagamento no backend (tabela dmsao_forma_pagamento).
+const autenticacao = () => ({
+  headers: { Authorization: `Bearer ${localStorage.getItem("tokenAdega")}` }
+})
+
+const horaDeAbertura = (iso) =>
+  new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+
 const CODIGO_FORMA_PAGAMENTO = {
   "PIX": "PIX",
   "Cartão de Crédito": "CREDITO",
@@ -28,6 +36,24 @@ function VendasPage() {
   const [mensagem, setMensagem] = useState("");
   const [clientes, setClientes] = useState([])
   const [clienteSelecionado, setClienteSelecionado] = useState('')
+
+  // --- CAIXA, OPERADOR E RESPONSÁVEL ---
+  // Operador = quem está logado (o backend lê do token). Responsável = de quem é a venda; só muda com permissão.
+  const [caixasAbertos, setCaixasAbertos] = useState([])
+  const [carregandoCaixas, setCarregandoCaixas] = useState(true)
+  const [versaoCaixas, setVersaoCaixas] = useState(0)
+  const [caixaSelecionado, setCaixaSelecionado] = useState(() => localStorage.getItem("caixaPdv") ?? "")
+  const [responsaveis, setResponsaveis] = useState([])
+  const [responsavelSelecionado, setResponsavelSelecionado] = useState("")
+  const podeEscolherResponsavel = temPermissao("vendas_atribuir")
+  const podeAbrirCaixa = temPermissao("caixa_abrir_fechar")
+  const idLogado = localStorage.getItem("idFuncionario") ?? ""
+  const nomeLogado = localStorage.getItem("nomeUsuario") ?? ""
+  // Nunca assume "o primeiro caixa aberto": com vários abertos o operador escolhe; com um só ele já vem marcado.
+  const caixaEfetivo = caixasAbertos.some((c) => String(c.id) === caixaSelecionado)
+    ? caixaSelecionado
+    : caixasAbertos.length === 1 ? String(caixasAbertos[0].id) : ""
+  const responsavelEfetivo = responsavelSelecionado || idLogado
 
   // --- CONEXÃO COM O BACKEND: CARREGAR PRODUTOS ---
   useEffect(() => {
@@ -90,6 +116,41 @@ function VendasPage() {
     buscarClientes()
 
   }, [])
+
+  // --- CAIXAS ABERTOS ---
+  useEffect(() => {
+    let ativo = true
+
+    api.get("/caixas/abertos", autenticacao())
+      .then((resposta) => {
+        if (ativo) setCaixasAbertos(resposta.data)
+      })
+      .catch((erro) => console.error(erro))
+      .finally(() => {
+        if (ativo) setCarregandoCaixas(false)
+      })
+
+    return () => { ativo = false }
+  }, [versaoCaixas])
+
+  // --- QUEM PODE SER RESPONSÁVEL PELA VENDA ---
+  useEffect(() => {
+    if (!podeEscolherResponsavel) return undefined
+    let ativo = true
+
+    api.get("/funcionarios/responsaveis", autenticacao())
+      .then((resposta) => {
+        if (ativo) setResponsaveis(resposta.data)
+      })
+      .catch((erro) => console.error(erro))
+
+    return () => { ativo = false }
+  }, [podeEscolherResponsavel])
+
+  function escolherCaixa(valor) {
+    setCaixaSelecionado(valor)
+    localStorage.setItem("caixaPdv", valor)
+  }
 
   // --- BUSCAR PRODUTOS ---
   function buscar(texto) {
@@ -212,6 +273,16 @@ function VendasPage() {
       return
     }
 
+    if (!caixaEfetivo) {
+      setMensagem(
+        caixasAbertos.length === 0
+          ? "Não há caixa aberto. Abra um caixa para vender."
+          : "Selecione o caixa em que a venda será registrada."
+      );
+      setTimeout(() => setMensagem(""), 4000);
+      return;
+    }
+
     if (divisaoAtiva && Math.abs(restantePagamentoDividido) > 0.009) {
       setMensagem("Distribua o valor total entre as formas de pagamento.");
       return;
@@ -229,21 +300,16 @@ function VendasPage() {
 
     try {
 
-      const token =
-        localStorage.getItem("tokenAdega")
-
-      const idFuncionario =
-        Number(
-          localStorage.getItem(
-            "idFuncionario"
-          )
-        )
-
       const venda = {
 
-        idFuncionario:
+        idCaixa:
 
-          idFuncionario,
+          Number(caixaEfetivo),
+
+        // Só envia o responsável quando há permissão para escolher; senão vale o usuário logado.
+        ...(podeEscolherResponsavel && responsavelEfetivo
+          ? { idFuncionario: Number(responsavelEfetivo) }
+          : {}),
 
         idCliente:
 
@@ -296,12 +362,7 @@ function VendasPage() {
         }]
       }
 
-      await api.post("/eventos/venda", venda, {
-        headers: {
-          Authorization:
-            `Bearer ${token}`
-        }
-      })
+      await api.post("/eventos/venda", venda, autenticacao())
 
       console.log(venda)
 
@@ -330,8 +391,15 @@ function VendasPage() {
 
       console.error(erro)
 
+      const status = erro.response?.status
+      const detalhe = erro.response?.data?.message
+      // Caixa fechado ou inexistente: atualiza a lista para o operador escolher outro.
+      if (status === 404 || status === 409) setVersaoCaixas((v) => v + 1)
+
       setMensagem(
-        "Erro ao finalizar venda."
+        detalhe && [403, 404, 409].includes(status)
+          ? detalhe
+          : "Erro ao finalizar venda."
       )
     }
 
@@ -350,6 +418,56 @@ function VendasPage() {
           Nova venda
         </span>
       </header>
+
+      <section className="pdv-caixa" aria-label="Caixa e responsável">
+        <label className="pdv-caixa-campo">
+          <span>Caixa</span>
+          <select
+            value={caixaEfetivo}
+            onChange={(event) => escolherCaixa(event.target.value)}
+            disabled={caixasAbertos.length === 0}
+          >
+            <option value="">
+              {caixasAbertos.length === 0 ? "Nenhum caixa aberto" : "Selecione o caixa"}
+            </option>
+            {caixasAbertos.map((caixa) => (
+              <option key={caixa.id} value={caixa.id}>
+                Caixa de {caixa.responsavel} · aberto {horaDeAbertura(caixa.abertoEm)}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <div className="pdv-caixa-campo">
+          <span>Operador</span>
+          <strong>{nomeLogado || "—"}</strong>
+        </div>
+
+        {podeEscolherResponsavel && (
+          <label className="pdv-caixa-campo">
+            <span>Responsável pela venda</span>
+            <select
+              value={responsavelEfetivo}
+              onChange={(event) => setResponsavelSelecionado(event.target.value)}
+            >
+              {responsaveis.map((funcionario) => (
+                <option key={funcionario.id} value={funcionario.id}>
+                  {funcionario.nome}{String(funcionario.id) === idLogado ? " (você)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </section>
+
+      {!carregandoCaixas && caixasAbertos.length === 0 && (
+        <div className="pdv-caixa-aviso" role="alert">
+          Nenhum caixa aberto: não é possível finalizar vendas.{" "}
+          {podeAbrirCaixa
+            ? <Link to="/caixas">Abrir um caixa</Link>
+            : "Peça a quem tem permissão para abrir o caixa."}
+        </div>
+      )}
 
       <div className="pdv-grid">
         <section className="produtos-venda-section">
@@ -622,7 +740,7 @@ function VendasPage() {
             )}
           </div>
 
-          <button className="btn-finalizar" onClick={finalizarVenda}>
+          <button className="btn-finalizar" onClick={finalizarVenda} disabled={!caixaEfetivo}>
             <img src={iconMoney} alt="" />
             Finalizar Venda
           </button>

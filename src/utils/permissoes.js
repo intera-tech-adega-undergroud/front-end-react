@@ -49,6 +49,13 @@ export const GRUPOS_PERMISSAO = [
       ['vendas_desconto', 'Aplicar desconto'],
       ['vendas_cancelar', 'Cancelar venda'],
       ['vendas_historico', 'Histórico de vendas e dashboard'],
+      ['vendas_atribuir', 'Escolher o responsável pela venda'],
+    ],
+  },
+  {
+    titulo: 'Caixa',
+    itens: [
+      ['caixa_abrir_fechar', 'Abrir e fechar caixa'],
     ],
   },
 ]

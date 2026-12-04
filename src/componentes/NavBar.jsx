@@ -77,6 +77,18 @@ function SystemLayout({ onLogout, nomeUsuario, cargoUsuario, avatarUsuario }) {
           </NavLink>
           )}
 
+          {temPermissao('caixa_abrir_fechar') && (
+          <NavLink 
+            className={({ isActive }) => isActive ? 'link active' : 'link'} 
+            to="/caixas"
+          >
+            <span className="nav-icon">
+            <img src={iconMoney} alt="Ícone de turnos de caixa" />
+            </span>
+              Abrir/Fechar caixa
+          </NavLink>
+          )}
+
           <hr />
           
           {temPermissao('usuarios_ver') && (

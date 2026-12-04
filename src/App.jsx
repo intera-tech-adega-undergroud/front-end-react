@@ -13,6 +13,7 @@ import PermissionRoute from './routes/PermissionRoute'
 import avatarPadrao from './assets/avatarPadrao.svg'
 import Header from './componentes/Header'
 import VendasPage from './paginas/Vendas'
+import CaixasPage from './paginas/Caixas'
 import { limparSessao, tokenValido } from './utils/sessao'
 
 function App() {
@@ -68,6 +69,9 @@ function App() {
             <Route path="/registrofiado" element={<CreditRecordPage />} />
             <Route element={<PermissionRoute permissao="vendas_registrar" />}>
               <Route path="/vendas" element={<VendasPage />} />
+            </Route>
+            <Route element={<PermissionRoute permissao="caixa_abrir_fechar" />}>
+              <Route path="/caixas" element={<CaixasPage />} />
             </Route>
             <Route path="/perfil" element={<PerfilPage nomeUsuario="Junior" cargoUsuario="Gerente" avatarSrc={avatarPadrao} />} />
           </Route>

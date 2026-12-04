@@ -1,20 +1,30 @@
 import { useEffect, useState } from 'react'
 import api from '../services/api'
+import { temPermissao } from '../utils/permissoes'
 import './Caixas.css'
 
 const autenticacao = () => ({
   headers: { Authorization: `Bearer ${localStorage.getItem('tokenAdega')}` },
 })
 
+// Valores do resumo vêm null fora do fechamento: mostra "—" em vez de R$ 0,00.
 const moeda = (valor) =>
   valor == null
     ? '—'
     : Number(valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
 const dataHora = (iso) =>
-  new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+  iso
+    ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    : '—'
 
-const mensagemDoErro = (erro, padrao) => erro.response?.data?.message ?? padrao
+// Usa a mensagem do back (corpo { timestamp, message }); o texto padrão só entra quando ela não vem.
+const mensagemDoErro = (erro, padrao) => {
+  const mensagem = erro.response?.data?.message
+  if (mensagem) return mensagem
+  if (erro.response?.status === 403) return 'Seu usuário não tem permissão para esta ação.'
+  return padrao
+}
 
 // Movimentos manuais do caixa: POST /caixas/{id}/sangrias e /caixas/{id}/entradas, corpo { valor, motivo }.
 const MOVIMENTOS = {
@@ -22,14 +32,18 @@ const MOVIMENTOS = {
     rota: 'sangrias',
     titulo: 'Sangria',
     texto: 'Retirada de dinheiro da gaveta. Não pode passar do dinheiro em caixa.',
-    sucesso: 'Sangria',
   },
   entrada: {
     rota: 'entradas',
     titulo: 'Entrada adicional',
     texto: 'Dinheiro colocado na gaveta fora de uma venda (ex.: reforço de troco).',
-    sucesso: 'Entrada adicional',
   },
+}
+
+const ROTULO_MOVIMENTO = {
+  SANGRIA: 'Sangria',
+  ENTRADA_ADICIONAL: 'Entrada adicional',
+  DEVOLUCAO_DINHEIRO: 'Devolução em dinheiro',
 }
 
 function Caixas() {
@@ -42,8 +56,12 @@ function Caixas() {
   const [valor, setValor] = useState('')
   const [texto, setTexto] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const [erroModal, setErroModal] = useState('')
   const [resumo, setResumo] = useState(null)
+  const [idRelatorio, setIdRelatorio] = useState(null)
 
+  const podeMovimentar = temPermissao('caixa_movimentar')
+  const podeVerRelatorio = temPermissao('caixa_abrir_fechar')
   const idLogado = Number(localStorage.getItem('idFuncionario'))
   const meuCaixa = caixas.find((caixa) => caixa.idResponsavel === idLogado)
 
@@ -85,6 +103,7 @@ function Caixas() {
     setModal({ tipo, caixa })
     setValor('')
     setTexto('')
+    setErroModal('')
     setAviso(null)
   }
 
@@ -109,7 +128,7 @@ function Caixas() {
     const registrado = resposta.data
     setAviso({
       tipo: 'ok',
-      texto: `${movimento.sucesso} de ${moeda(registrado.valor)} registrada no caixa de ${modal.caixa.responsavel}`
+      texto: `${movimento.titulo} de ${moeda(registrado.valor)} registrada no caixa de ${modal.caixa.responsavel}`
         + ` por ${registrado.funcionario} às ${dataHora(registrado.criadoEm)}.`,
     })
   }
@@ -117,6 +136,7 @@ function Caixas() {
   async function confirmarModal(evento) {
     evento.preventDefault()
     setEnviando(true)
+    setErroModal('')
     const ehFechamento = modal.tipo === 'fechar'
     try {
       if (ehFechamento) await fecharCaixa()
@@ -125,14 +145,16 @@ function Caixas() {
       recarregar()
     } catch (erro) {
       const status = erro.response?.status
-      if (!ehFechamento && status === 403) {
-        setAviso({ tipo: 'erro', texto: 'Seu usuário não tem permissão para registrar sangria ou entrada.' })
+      if (ehFechamento) {
+        setModal(null)
+        setAviso({ tipo: 'erro', texto: mensagemDoErro(erro, 'Não foi possível fechar o caixa.') })
+        recarregar()
       } else {
-        const padrao = ehFechamento ? 'Não foi possível fechar o caixa.' : 'Não foi possível registrar o movimento.'
-        setAviso({ tipo: 'erro', texto: mensagemDoErro(erro, padrao) })
+        // Sangria/entrada: o erro aparece no próprio formulário (403, 404, 409 caixa fechado ou
+        // sangria maior que o dinheiro em caixa), para corrigir o valor ou cancelar.
+        setErroModal(mensagemDoErro(erro, 'Não foi possível registrar o movimento.'))
+        if (status === 404 || status === 409) recarregar()
       }
-      setModal(null)
-      recarregar()
     } finally {
       setEnviando(false)
     }
@@ -150,7 +172,22 @@ function Caixas() {
 
       {aviso && <div className={`cx-aviso cx-${aviso.tipo}`}>{aviso.texto}</div>}
 
-      {resumo && <ResumoFechamento resumo={resumo} onFechar={() => setResumo(null)} />}
+      {resumo && (
+        <div className="cx-resumo" role="status">
+          <div className="cx-resumo-topo">
+            <h2>Caixa de {resumo.responsavel} fechado</h2>
+            <div className="cx-acoes">
+              {podeVerRelatorio && (
+                <button type="button" className="cx-acao" onClick={() => setIdRelatorio(resumo.id)}>
+                  Ver movimentos
+                </button>
+              )}
+              <button type="button" className="cx-resumo-fechar" onClick={() => setResumo(null)} aria-label="Ocultar resumo">×</button>
+            </div>
+          </div>
+          <ResumoCaixa caixa={resumo} />
+        </div>
+      )}
 
       {!meuCaixa ? (
         <form className="cx-form" onSubmit={abrirCaixa}>
@@ -193,12 +230,21 @@ function Caixas() {
                 <td>{moeda(caixa.fundoInicial)}</td>
                 <td>
                   <div className="cx-acoes">
-                    <button type="button" className="cx-acao" onClick={() => abrirModal('sangria', caixa)}>
-                      Sangria
-                    </button>
-                    <button type="button" className="cx-acao" onClick={() => abrirModal('entrada', caixa)}>
-                      Entrada
-                    </button>
+                    {podeVerRelatorio && (
+                      <button type="button" className="cx-acao" onClick={() => setIdRelatorio(caixa.id)}>
+                        Relatório
+                      </button>
+                    )}
+                    {podeMovimentar && (
+                      <>
+                        <button type="button" className="cx-acao" onClick={() => abrirModal('sangria', caixa)}>
+                          Sangria
+                        </button>
+                        <button type="button" className="cx-acao" onClick={() => abrirModal('entrada', caixa)}>
+                          Entrada
+                        </button>
+                      </>
+                    )}
                     <button type="button" className="cx-fechar" onClick={() => abrirModal('fechar', caixa)}>
                       Fechar
                     </button>
@@ -266,11 +312,13 @@ function Caixas() {
                 </label>
               </>
             )}
+            {erroModal && <div className="cx-aviso cx-erro" role="alert">{erroModal}</div>}
             <div className="cx-modal-acoes">
               <button type="button" className="cx-cancelar" onClick={() => setModal(null)}>Cancelar</button>
               <button
                 type="submit"
-                disabled={enviando || valor === '' || (modal.tipo !== 'fechar' && texto.trim() === '')}
+                disabled={enviando || valor === ''
+                  || (modal.tipo !== 'fechar' && (Number(valor) <= 0 || texto.trim() === ''))}
               >
                 {modal.tipo === 'fechar' ? 'Fechar caixa' : 'Registrar'}
               </button>
@@ -278,6 +326,8 @@ function Caixas() {
           </form>
         </div>
       )}
+
+      {idRelatorio != null && <RelatorioCaixa idCaixa={idRelatorio} onFechar={() => setIdRelatorio(null)} />}
     </section>
   )
 }
@@ -287,48 +337,59 @@ function tituloDoModal(modal) {
   return modal.tipo === 'fechar' ? `Fechar ${nome}` : `${MOVIMENTOS[modal.tipo].titulo} — ${nome}`
 }
 
-// Resumo devolvido por PATCH /caixas/{id}/fechar (valores da vw_caixa_resumo).
-function ResumoFechamento({ resumo, onFechar }) {
-  const diferenca = Number(resumo.diferenca ?? 0)
-  const pagamentos = resumo.pagamentos ?? []
+// Resumo de um CaixaDTO completo (vw_caixa_resumo). Com o caixa aberto, esperado/contado/diferença vêm null.
+function ResumoCaixa({ caixa }) {
+  const aberto = caixa.status === 'ABERTO'
+  const diferenca = caixa.diferenca == null ? null : Number(caixa.diferenca)
+  const pagamentos = caixa.pagamentos ?? []
+  const fiado = pagamentos.filter((pagamento) => pagamento.geraSaldoDevedor)
+  const totalFiado = fiado.reduce((soma, pagamento) => soma + Number(pagamento.valorAplicado ?? 0), 0)
 
   return (
-    <div className="cx-resumo" role="status">
-      <div className="cx-resumo-topo">
-        <h2>Caixa de {resumo.responsavel} fechado</h2>
-        <button type="button" className="cx-resumo-fechar" onClick={onFechar} aria-label="Ocultar resumo">×</button>
-      </div>
-      <p className="cx-info">
-        Aberto {dataHora(resumo.abertoEm)}{resumo.fechadoEm && ` · fechado ${dataHora(resumo.fechadoEm)}`}
+    <>
+      <p className="cx-info cx-periodo">
+        Aberto {dataHora(caixa.abertoEm)}{caixa.fechadoEm && ` · fechado ${dataHora(caixa.fechadoEm)}`}
+        {aberto && ' · valores parciais'}
       </p>
 
       <div className="cx-resumo-colunas">
         <section>
           <h3>Dinheiro na gaveta</h3>
           <dl className="cx-conta">
-            <div><dt>Fundo inicial</dt><dd>{moeda(resumo.fundoInicial)}</dd></div>
-            <div><dt>+ Recebimentos em dinheiro</dt><dd>{moeda(resumo.recebimentosDinheiro)}</dd></div>
-            <div><dt>+ Entradas adicionais</dt><dd>{moeda(resumo.entradasAdicionais)}</dd></div>
-            <div><dt>− Sangrias</dt><dd>{moeda(resumo.sangrias)}</dd></div>
-            <div><dt>− Devoluções em dinheiro</dt><dd>{moeda(resumo.devolucoesDinheiro)}</dd></div>
-            <div className="cx-conta-total"><dt>= Esperado</dt><dd>{moeda(resumo.valorEsperado)}</dd></div>
-            <div><dt>Contado</dt><dd>{moeda(resumo.valorContado)}</dd></div>
-            <div className="cx-conta-total">
-              <dt>Diferença</dt>
-              <dd className={diferenca === 0 ? '' : diferenca > 0 ? 'cx-sobra' : 'cx-falta'}>
-                {moeda(resumo.diferenca)}
-                {diferenca > 0 && ' (sobra)'}
-                {diferenca < 0 && ' (falta)'}
-              </dd>
-            </div>
+            <div><dt>Fundo inicial</dt><dd>{moeda(caixa.fundoInicial)}</dd></div>
+            <div><dt>+ Recebimentos em dinheiro</dt><dd>{moeda(caixa.recebimentosDinheiro)}</dd></div>
+            <div><dt>+ Entradas adicionais</dt><dd>{moeda(caixa.entradasAdicionais)}</dd></div>
+            <div><dt>− Sangrias</dt><dd>{moeda(caixa.sangrias)}</dd></div>
+            <div><dt>− Devoluções em dinheiro</dt><dd>{moeda(caixa.devolucoesDinheiro)}</dd></div>
+            {aberto ? (
+              <div className="cx-conta-total">
+                <dt>Esperado / contado</dt><dd>no fechamento</dd>
+              </div>
+            ) : (
+              <>
+                <div className="cx-conta-total"><dt>= Esperado</dt><dd>{moeda(caixa.valorEsperado)}</dd></div>
+                <div><dt>Contado</dt><dd>{moeda(caixa.valorContado)}</dd></div>
+                <div className="cx-conta-total">
+                  <dt>Diferença</dt>
+                  <dd className={!diferenca ? '' : diferenca > 0 ? 'cx-sobra' : 'cx-falta'}>
+                    {moeda(caixa.diferenca)}
+                    {diferenca > 0 && ' (sobra)'}
+                    {diferenca < 0 && ' (falta)'}
+                  </dd>
+                </div>
+              </>
+            )}
           </dl>
         </section>
 
         <section>
           <h3>Recebimentos por forma</h3>
           <dl className="cx-conta">
-            <div><dt>Dinheiro</dt><dd>{moeda(resumo.recebimentosDinheiro)}</dd></div>
-            <div><dt>Eletrônico (fora da gaveta)</dt><dd>{moeda(resumo.recebimentosEletronicos)}</dd></div>
+            <div><dt>Dinheiro (na gaveta)</dt><dd>{moeda(caixa.recebimentosDinheiro)}</dd></div>
+            <div><dt>Eletrônico (fora da gaveta)</dt><dd>{moeda(caixa.recebimentosEletronicos)}</dd></div>
+            {fiado.length > 0 && (
+              <div className="cx-fiado"><dt>Fiado (a receber, não entra no caixa)</dt><dd>{moeda(totalFiado)}</dd></div>
+            )}
           </dl>
           {pagamentos.length === 0 ? (
             <p className="cx-info">Nenhuma venda registrada neste caixa.</p>
@@ -344,12 +405,12 @@ function ResumoFechamento({ resumo, onFechar }) {
               </thead>
               <tbody>
                 {pagamentos.map((pagamento) => (
-                  <tr key={pagamento.forma}>
+                  <tr key={pagamento.forma} className={pagamento.geraSaldoDevedor ? 'cx-linha-fiado' : ''}>
                     <td>
                       {pagamento.descricao || pagamento.forma}
-                      {pagamento.geraSaldoDevedor && <span className="cx-etiqueta">a receber</span>}
+                      {pagamento.geraSaldoDevedor && <span className="cx-etiqueta">não entra no caixa</span>}
                     </td>
-                    <td className="cx-num">{pagamento.quantidade}</td>
+                    <td className="cx-num">{pagamento.quantidade ?? '—'}</td>
                     <td className="cx-num">{moeda(pagamento.valorAplicado)}</td>
                     <td className="cx-num">{pagamento.dinheiro ? moeda(pagamento.troco) : '—'}</td>
                   </tr>
@@ -358,6 +419,106 @@ function ResumoFechamento({ resumo, onFechar }) {
             </table>
           )}
         </section>
+      </div>
+    </>
+  )
+}
+
+// GET /caixas/{id} → RelatorioCaixaDTO { caixa, observacao, idFechadoPor, fechadoPor, movimentos[] }.
+function RelatorioCaixa({ idCaixa, onFechar }) {
+  // O resultado guarda o id a que se refere: enquanto não bate com idCaixa, está carregando.
+  const [resultado, setResultado] = useState({ id: null, relatorio: null, erro: null })
+
+  useEffect(() => {
+    let ativo = true
+
+    api.get(`/caixas/${idCaixa}`, autenticacao())
+      .then((resposta) => {
+        if (ativo) setResultado({ id: idCaixa, relatorio: resposta.data, erro: null })
+      })
+      .catch((erro) => {
+        console.error(erro)
+        if (ativo) setResultado({ id: idCaixa, relatorio: null, erro: mensagemDoErro(erro, 'Não foi possível carregar o relatório.') })
+      })
+
+    return () => { ativo = false }
+  }, [idCaixa])
+
+  useEffect(() => {
+    const aoTeclar = (evento) => {
+      if (evento.key === 'Escape') onFechar()
+    }
+    window.addEventListener('keydown', aoTeclar)
+    return () => window.removeEventListener('keydown', aoTeclar)
+  }, [onFechar])
+
+  const carregando = resultado.id !== idCaixa
+  const relatorio = carregando ? null : resultado.relatorio
+  const movimentos = relatorio?.movimentos ?? []
+
+  return (
+    <div className="cx-modal-fundo" role="dialog" aria-modal="true" aria-label={`Relatório do caixa ${idCaixa}`} onClick={onFechar}>
+      <div className="cx-modal cx-modal-largo" onClick={(evento) => evento.stopPropagation()}>
+        <div className="cx-resumo-topo">
+          <h2>
+            Relatório do caixa
+            {relatorio?.caixa?.responsavel ? ` de ${relatorio.caixa.responsavel}` : ` #${idCaixa}`}
+          </h2>
+          <button type="button" className="cx-resumo-fechar" onClick={onFechar} aria-label="Fechar">×</button>
+        </div>
+
+        {carregando && <p>Carregando…</p>}
+        {!carregando && resultado.erro && <div className="cx-aviso cx-erro" role="alert">{resultado.erro}</div>}
+
+        {relatorio?.caixa && (
+          <>
+            <ResumoCaixa caixa={relatorio.caixa} />
+
+            {(relatorio.fechadoPor || relatorio.observacao) && (
+              <dl className="cx-conta">
+                {relatorio.fechadoPor && <div><dt>Fechado por</dt><dd>{relatorio.fechadoPor}</dd></div>}
+                {relatorio.observacao && <div><dt>Observação</dt><dd>{relatorio.observacao}</dd></div>}
+              </dl>
+            )}
+
+            <section>
+              <h3 className="cx-subtitulo">Movimentos (sangrias, entradas e devoluções)</h3>
+              {movimentos.length === 0 ? (
+                <p>Nenhum movimento neste caixa.</p>
+              ) : (
+                <div className="cx-tabela-wrap">
+                  <table className="cx-tabela cx-tabela-formas">
+                    <thead>
+                      <tr>
+                        <th>Horário</th>
+                        <th>Tipo</th>
+                        <th className="cx-num">Valor</th>
+                        <th>Motivo</th>
+                        <th>Por</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {movimentos.map((movimento) => (
+                        <tr key={movimento.id}>
+                          <td>{dataHora(movimento.criadoEm)}</td>
+                          <td>
+                            {ROTULO_MOVIMENTO[movimento.tipo] ?? movimento.tipo}
+                            {movimento.idEvento != null && ` (venda #${movimento.idEvento})`}
+                          </td>
+                          <td className={`cx-num ${movimento.tipo === 'ENTRADA_ADICIONAL' ? 'cx-sobra' : 'cx-falta'}`}>
+                            {movimento.tipo === 'ENTRADA_ADICIONAL' ? '+ ' : '− '}{moeda(movimento.valor)}
+                          </td>
+                          <td>{movimento.motivo || '—'}</td>
+                          <td>{movimento.funcionario ?? '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </>
+        )}
       </div>
     </div>
   )

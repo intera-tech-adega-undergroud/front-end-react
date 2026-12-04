@@ -56,6 +56,7 @@ export const GRUPOS_PERMISSAO = [
     titulo: 'Caixa',
     itens: [
       ['caixa_abrir_fechar', 'Abrir e fechar caixa'],
+      ['caixa_movimentar', 'Sangria e entrada adicional'],
     ],
   },
 ]

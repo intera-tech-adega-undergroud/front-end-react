@@ -169,10 +169,6 @@
   cursor: pointer;
 }
 
-.cx-resumo > .cx-info {
-  margin: 4px 0 14px;
-}
-
 .cx-resumo-colunas {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -310,5 +306,35 @@
 .cx-modal-acoes .cx-cancelar {
   background: transparent;
   border: 1px solid #39414b;
+  color: #c5cbd3;
+}
+
+.cx-periodo {
+  margin: 4px 0 14px;
+}
+
+.cx-fiado dt,
+.cx-fiado dd {
+  color: #fde68a;
+}
+
+.cx-linha-fiado td {
+  background: rgba(250, 204, 21, 0.06);
+}
+
+.cx-modal-largo {
+  width: min(760px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+.cx-modal .cx-conta {
+  margin: 0;
+}
+
+.cx-subtitulo,
+.cx-modal h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
   color: #c5cbd3;
 }

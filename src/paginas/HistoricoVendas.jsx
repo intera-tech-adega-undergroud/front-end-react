@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import api from '../services/api'
 import DetalheVenda from '../componentes/DetalheVenda'
+import { rotuloCaixa, useOpcoesDeCaixa } from '../hooks/useOpcoesDeCaixa'
 import { temPermissao } from '../utils/permissoes'
 import './HistoricoVendas.css'
 
@@ -51,64 +52,6 @@ function rotaDosVendedores() {
   if (temPermissao('usuarios_ver')) return '/funcionarios'
   if (temPermissao('vendas_registrar')) return '/funcionarios/responsaveis'
   return null
-}
-
-// Opções do filtro por caixa: GET /caixas/paginados (vendas_registrar, caixa_abrir_fechar ou caixa_movimentar).
-// Sem caixa_abrir_fechar o back devolve só os caixas da própria pessoa. Sem nenhuma das três permissões,
-// ou se a listagem falhar, o filtro volta a ser o campo numérico.
-const LIMITE_CAIXAS = 100
-
-function podeListarCaixas() {
-  return ['vendas_registrar', 'caixa_abrir_fechar', 'caixa_movimentar'].some((codigo) => temPermissao(codigo))
-}
-
-function rotuloCaixa(caixa) {
-  const data = caixa.abertoEm
-    ? new Date(caixa.abertoEm).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' })
-    : '—'
-  return `#${caixa.id} · ${caixa.responsavel ?? '—'} · ${data}${caixa.status === 'ABERTO' ? ' (aberto)' : ''}`
-}
-
-function useOpcoesDeCaixa() {
-  const habilitado = podeListarCaixas()
-  const [estado, setEstado] = useState({ lista: [], nextCursor: null, hasNext: false, falhou: !habilitado })
-  const [cursorPedido, setCursorPedido] = useState(null)
-  const [carregando, setCarregando] = useState(habilitado)
-
-  useEffect(() => {
-    if (!habilitado) return undefined
-    let ativo = true
-    const params = { limit: LIMITE_CAIXAS, ...(cursorPedido ? { cursor: cursorPedido } : {}) }
-
-    api.get('/caixas/paginados', { ...autenticacao(), params })
-      .then((resposta) => {
-        if (!ativo) return
-        setEstado((atual) => ({
-          lista: [...atual.lista, ...resposta.data.content],
-          nextCursor: resposta.data.nextCursor,
-          hasNext: Boolean(resposta.data.hasNext && resposta.data.nextCursor),
-          falhou: false,
-        }))
-      })
-      .catch((erro) => {
-        console.error(erro)
-        // Na primeira página, volta ao campo numérico; depois, mantém o que já carregou.
-        if (ativo) setEstado((atual) => ({ ...atual, hasNext: false, falhou: atual.lista.length === 0 }))
-      })
-      .finally(() => {
-        if (ativo) setCarregando(false)
-      })
-
-    return () => { ativo = false }
-  }, [habilitado, cursorPedido])
-
-  function carregarMais() {
-    if (!estado.nextCursor) return
-    setCarregando(true)
-    setCursorPedido(estado.nextCursor)
-  }
-
-  return { ...estado, carregando, carregarMais }
 }
 
 function HistoricoVendas() {

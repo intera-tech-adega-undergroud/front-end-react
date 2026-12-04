@@ -338,3 +338,46 @@
   font-size: 14px;
   color: #c5cbd3;
 }
+
+.cx-fechados {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.cx-fechados-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cx-fechados h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.cx-fechados-topo .cx-info {
+  margin-top: 4px;
+}
+
+.cx-form-compacto input {
+  min-width: 150px;
+  color-scheme: dark;
+}
+
+.cx-paginacao {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  color: #a6adb7;
+  font-size: 14px;
+}
+
+.cx-acao:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

@@ -14,6 +14,7 @@ import avatarPadrao from './assets/avatarPadrao.svg'
 import Header from './componentes/Header'
 import VendasPage from './paginas/Vendas'
 import CaixasPage from './paginas/Caixas'
+import HistoricoVendasPage from './paginas/HistoricoVendas'
 import { limparSessao, tokenValido } from './utils/sessao'
 
 function App() {
@@ -70,8 +71,11 @@ function App() {
             <Route element={<PermissionRoute permissao="vendas_registrar" />}>
               <Route path="/vendas" element={<VendasPage />} />
             </Route>
-            <Route element={<PermissionRoute permissao="caixa_abrir_fechar" />}>
+            <Route element={<PermissionRoute algumaDe={['caixa_abrir_fechar', 'caixa_movimentar']} />}>
               <Route path="/caixas" element={<CaixasPage />} />
+            </Route>
+            <Route element={<PermissionRoute permissao="vendas_historico" />}>
+              <Route path="/historico-vendas" element={<HistoricoVendasPage />} />
             </Route>
             <Route path="/perfil" element={<PerfilPage nomeUsuario="Junior" cargoUsuario="Gerente" avatarSrc={avatarPadrao} />} />
           </Route>

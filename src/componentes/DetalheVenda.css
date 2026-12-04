@@ -181,3 +181,162 @@
   border: 1px solid rgba(250, 204, 21, 0.45);
   color: #fde68a;
 }
+
+.dv-cancelamento {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px 20px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  border-radius: 10px;
+  background: rgba(248, 113, 113, 0.08);
+}
+
+.dv-cancelamento dt {
+  color: #fca5a5;
+  font-size: 12px;
+}
+
+.dv-cancelamento dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.dv-cancelamento-motivo {
+  grid-column: 1 / -1;
+}
+
+.dv-form-acao {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #39414b;
+  border-radius: 10px;
+}
+
+.dv-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #c5cbd3;
+  font-size: 13px;
+}
+
+.dv-campo textarea,
+.dv-campo select {
+  padding: 9px 12px;
+  border: 1px solid #39414b;
+  border-radius: 8px;
+  outline: none;
+  background: #303740;
+  color: #ffffff;
+  font: inherit;
+  resize: vertical;
+}
+
+.dv-campo textarea:focus,
+.dv-campo select:focus {
+  border-color: #4ade80;
+}
+
+.dv-acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.dv-btn-perigo,
+.dv-btn-secundario {
+  padding: 9px 18px;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dv-btn-perigo {
+  border: 1px solid #f87171;
+  background: transparent;
+  color: #f87171;
+}
+
+.dv-btn-perigo:hover:not(:disabled) {
+  background: rgba(248, 113, 113, 0.12);
+}
+
+.dv-btn-secundario {
+  border: 1px solid #39414b;
+  background: transparent;
+  color: #c5cbd3;
+}
+
+.dv-btn-primario {
+  padding: 9px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: #4ade80;
+  color: #08130c;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dv-btn-perigo:disabled,
+.dv-btn-secundario:disabled,
+.dv-btn-primario:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dv-sucesso {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  background: rgba(10, 197, 35, 0.12);
+  border: 1px solid rgba(10, 197, 35, 0.5);
+}
+
+.dv-tabela-devolucao input[type='number'] {
+  width: 90px;
+  padding: 6px 8px;
+  border: 1px solid #39414b;
+  border-radius: 6px;
+  outline: none;
+  background: #303740;
+  color: #ffffff;
+  font: inherit;
+  text-align: right;
+}
+
+.dv-tabela-devolucao input[type='number']:focus {
+  border-color: #4ade80;
+}
+
+.dv-tabela-devolucao input:disabled {
+  opacity: 0.45;
+}
+
+.dv-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.dv-check input {
+  accent-color: #4ade80;
+}
+
+.dv-total-devolucao {
+  margin: 0;
+  text-align: right;
+  font-size: 14px;
+  color: #c5cbd3;
+}
+
+.dv-total-devolucao strong {
+  color: #e8eaed;
+  font-size: 16px;
+}

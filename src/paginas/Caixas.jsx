@@ -60,9 +60,12 @@ function Caixas() {
   const [resumo, setResumo] = useState(null)
   const [idRelatorio, setIdRelatorio] = useState(null)
 
+  // A rota aceita caixa_abrir_fechar OU caixa_movimentar; cada ação confere a sua.
+  const podeAbrirFechar = temPermissao('caixa_abrir_fechar')
   const podeMovimentar = temPermissao('caixa_movimentar')
-  const podeVerRelatorio = temPermissao('caixa_abrir_fechar')
   const idLogado = Number(localStorage.getItem('idFuncionario'))
+  // GET /caixas/{id}: com caixa_abrir_fechar vê qualquer caixa; os demais, só o próprio (403 nos outros).
+  const podeVerRelatorio = (caixa) => podeAbrirFechar || caixa.idResponsavel === idLogado
   const meuCaixa = caixas.find((caixa) => caixa.idResponsavel === idLogado)
 
   useEffect(() => {
@@ -74,7 +77,8 @@ function Caixas() {
       })
       .catch((erro) => {
         console.error(erro)
-        if (ativo) setAviso({ tipo: 'erro', texto: 'Não foi possível carregar os caixas.' })
+        // 403: GET /caixas/abertos exige vendas_registrar ou caixa_abrir_fechar; só caixa_movimentar não basta.
+        if (ativo) setAviso({ tipo: 'erro', texto: mensagemDoErro(erro, 'Não foi possível carregar os caixas.') })
       })
 
     return () => { ativo = false }
@@ -163,10 +167,12 @@ function Caixas() {
   return (
     <section className="cx-pagina">
       <header className="cx-cabecalho">
-        <h1>Abrir e fechar caixa</h1>
+        <h1>{podeAbrirFechar ? 'Abrir e fechar caixa' : 'Caixas abertos'}</h1>
         <p>
-          Vários caixas podem ficar abertos ao mesmo tempo, mas cada pessoa abre um por vez.
-          A frente de caixa pede para escolher em qual vender.
+          {podeAbrirFechar
+            ? 'Vários caixas podem ficar abertos ao mesmo tempo, mas cada pessoa abre um por vez. '
+              + 'A frente de caixa pede para escolher em qual vender.'
+            : 'Registre sangrias e entradas adicionais nos caixas abertos.'}
         </p>
       </header>
 
@@ -177,7 +183,7 @@ function Caixas() {
           <div className="cx-resumo-topo">
             <h2>Caixa de {resumo.responsavel} fechado</h2>
             <div className="cx-acoes">
-              {podeVerRelatorio && (
+              {podeVerRelatorio(resumo) && (
                 <button type="button" className="cx-acao" onClick={() => setIdRelatorio(resumo.id)}>
                   Ver movimentos
                 </button>
@@ -189,7 +195,7 @@ function Caixas() {
         </div>
       )}
 
-      {!meuCaixa ? (
+      {podeAbrirFechar && (!meuCaixa ? (
         <form className="cx-form" onSubmit={abrirCaixa}>
           <label>
             Fundo inicial (troco) em R$
@@ -207,7 +213,7 @@ function Caixas() {
         </form>
       ) : (
         <p className="cx-info">Você já tem um caixa aberto. Feche-o para abrir outro.</p>
-      )}
+      ))}
 
       <div className="cx-tabela-wrap">
         <table className="cx-tabela">
@@ -230,7 +236,7 @@ function Caixas() {
                 <td>{moeda(caixa.fundoInicial)}</td>
                 <td>
                   <div className="cx-acoes">
-                    {podeVerRelatorio && (
+                    {podeVerRelatorio(caixa) && (
                       <button type="button" className="cx-acao" onClick={() => setIdRelatorio(caixa.id)}>
                         Relatório
                       </button>
@@ -245,9 +251,11 @@ function Caixas() {
                         </button>
                       </>
                     )}
-                    <button type="button" className="cx-fechar" onClick={() => abrirModal('fechar', caixa)}>
-                      Fechar
-                    </button>
+                    {podeAbrirFechar && (
+                      <button type="button" className="cx-fechar" onClick={() => abrirModal('fechar', caixa)}>
+                        Fechar
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -255,6 +263,12 @@ function Caixas() {
           </tbody>
         </table>
       </div>
+
+      <CaixasFechados
+        versao={versao}
+        verTodos={podeAbrirFechar}
+        onAbrirRelatorio={(idCaixa) => setIdRelatorio(idCaixa)}
+      />
 
       {modal && (
         <div className="cx-modal-fundo" role="dialog" aria-modal="true" aria-label={tituloDoModal(modal)}>
@@ -328,6 +342,158 @@ function Caixas() {
       )}
 
       {idRelatorio != null && <RelatorioCaixa idCaixa={idRelatorio} onFechar={() => setIdRelatorio(null)} />}
+    </section>
+  )
+}
+
+// Caixas fechados: GET /caixas/paginados?status=FECHADO, paginação por cursor, filtro pela data de abertura.
+// Sem caixa_abrir_fechar o back devolve só os caixas da própria pessoa.
+// "versao" muda quando um caixa é fechado nesta tela, para ele entrar na lista.
+const LIMITE_FECHADOS = 10
+
+function CaixasFechados({ versao, verTodos, onAbrirRelatorio }) {
+  const [rascunho, setRascunho] = useState({ dataInicio: '', dataFim: '' })
+  const [filtros, setFiltros] = useState({ dataInicio: '', dataFim: '' })
+  const [cursores, setCursores] = useState([null])
+  const [pagina, setPagina] = useState(0)
+  const [resultado, setResultado] = useState({ chave: null, dados: null, erro: null })
+  const [erroFiltro, setErroFiltro] = useState('')
+
+  const cursor = cursores[pagina]
+  const chave = JSON.stringify({ filtros, cursor, versao })
+  const carregando = resultado.chave !== chave
+  const lista = carregando ? [] : resultado.dados?.content ?? []
+  const temProxima = !carregando && Boolean(resultado.dados?.hasNext && resultado.dados?.nextCursor)
+
+  useEffect(() => {
+    let ativo = true
+    const chaveAtual = JSON.stringify({ filtros, cursor, versao })
+    const params = { status: 'FECHADO', limit: LIMITE_FECHADOS }
+    if (cursor) params.cursor = cursor
+    if (filtros.dataInicio) params.dataInicio = filtros.dataInicio
+    if (filtros.dataFim) params.dataFim = filtros.dataFim
+
+    api.get('/caixas/paginados', { ...autenticacao(), params })
+      .then((resposta) => {
+        if (ativo) setResultado({ chave: chaveAtual, dados: resposta.data, erro: null })
+      })
+      .catch((erro) => {
+        console.error(erro)
+        if (ativo) {
+          setResultado({ chave: chaveAtual, dados: null, erro: mensagemDoErro(erro, 'Não foi possível carregar os caixas fechados.') })
+        }
+      })
+
+    return () => { ativo = false }
+  }, [filtros, cursor, versao])
+
+  // Novo filtro: recomeça sem cursor (o back recusa cursor gerado com outros filtros).
+  function filtrar(evento) {
+    evento.preventDefault()
+    if (rascunho.dataInicio && rascunho.dataFim && rascunho.dataInicio > rascunho.dataFim) {
+      setErroFiltro('A data inicial não pode ser depois da data final.')
+      return
+    }
+    setErroFiltro('')
+    setFiltros(rascunho)
+    setCursores([null])
+    setPagina(0)
+  }
+
+  function proxima() {
+    const nextCursor = resultado.dados?.nextCursor
+    if (!nextCursor) return
+    setCursores((atual) => [...atual.slice(0, pagina + 1), nextCursor])
+    setPagina((atual) => atual + 1)
+  }
+
+  return (
+    <section className="cx-fechados">
+      <div className="cx-fechados-topo">
+        <div>
+          <h2>Caixas fechados</h2>
+          <p className="cx-info">
+            {verTodos ? 'Todos os caixas, do mais novo para o mais antigo.' : 'Somente os seus caixas.'} A data
+            filtra pela abertura do caixa.
+          </p>
+        </div>
+        <form className="cx-form cx-form-compacto" onSubmit={filtrar}>
+          <label>
+            Aberto de
+            <input
+              type="date"
+              value={rascunho.dataInicio}
+              max={rascunho.dataFim || undefined}
+              onChange={(evento) => setRascunho((atual) => ({ ...atual, dataInicio: evento.target.value }))}
+            />
+          </label>
+          <label>
+            até
+            <input
+              type="date"
+              value={rascunho.dataFim}
+              min={rascunho.dataInicio || undefined}
+              onChange={(evento) => setRascunho((atual) => ({ ...atual, dataFim: evento.target.value }))}
+            />
+          </label>
+          <button type="submit">Filtrar</button>
+        </form>
+      </div>
+
+      {erroFiltro && <div className="cx-aviso cx-erro" role="alert">{erroFiltro}</div>}
+      {!carregando && resultado.erro && <div className="cx-aviso cx-erro" role="alert">{resultado.erro}</div>}
+
+      <div className="cx-tabela-wrap">
+        <table className="cx-tabela">
+          <thead>
+            <tr>
+              <th>Caixa</th>
+              <th>Aberto</th>
+              <th>Fechado</th>
+              <th className="cx-num">Esperado</th>
+              <th className="cx-num">Contado</th>
+              <th className="cx-num">Diferença</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody>
+            {carregando && <tr><td colSpan="7" className="cx-vazio">Carregando…</td></tr>}
+            {!carregando && !resultado.erro && lista.length === 0 && (
+              <tr><td colSpan="7" className="cx-vazio">Nenhum caixa fechado encontrado.</td></tr>
+            )}
+            {lista.map((caixa) => {
+              const diferenca = caixa.diferenca == null ? null : Number(caixa.diferenca)
+              return (
+                <tr key={caixa.id}>
+                  <td>#{caixa.id} · {caixa.responsavel ?? '—'}</td>
+                  <td>{dataHora(caixa.abertoEm)}</td>
+                  <td>{dataHora(caixa.fechadoEm)}</td>
+                  <td className="cx-num">{moeda(caixa.valorEsperado)}</td>
+                  <td className="cx-num">{moeda(caixa.valorContado)}</td>
+                  <td className={`cx-num ${!diferenca ? '' : diferenca > 0 ? 'cx-sobra' : 'cx-falta'}`}>
+                    {moeda(caixa.diferenca)}
+                  </td>
+                  <td>
+                    <button type="button" className="cx-acao" onClick={() => onAbrirRelatorio(caixa.id)}>
+                      Relatório
+                    </button>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <nav className="cx-paginacao" aria-label="Paginação dos caixas fechados">
+        <button type="button" className="cx-acao" onClick={() => setPagina((atual) => Math.max(0, atual - 1))} disabled={pagina === 0 || carregando}>
+          Anterior
+        </button>
+        <span>Página {pagina + 1}</span>
+        <button type="button" className="cx-acao" onClick={proxima} disabled={!temProxima}>
+          Próxima
+        </button>
+      </nav>
     </section>
   )
 }

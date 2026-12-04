@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { LogOut } from 'lucide-react'
+import { History, LogOut } from 'lucide-react'
 import iconProduto from "../assets/iconProdutos.svg";
 import iconPerdas from "../assets/iconPerdas.svg"
 import iconDashboard from "../assets/iconDashboard.svg";
@@ -77,7 +77,7 @@ function SystemLayout({ onLogout, nomeUsuario, cargoUsuario, avatarUsuario }) {
           </NavLink>
           )}
 
-          {temPermissao('caixa_abrir_fechar') && (
+          {(temPermissao('caixa_abrir_fechar') || temPermissao('caixa_movimentar')) && (
           <NavLink 
             className={({ isActive }) => isActive ? 'link active' : 'link'} 
             to="/caixas"
@@ -86,6 +86,18 @@ function SystemLayout({ onLogout, nomeUsuario, cargoUsuario, avatarUsuario }) {
             <img src={iconMoney} alt="Ícone de turnos de caixa" />
             </span>
               Abrir/Fechar caixa
+          </NavLink>
+          )}
+
+          {temPermissao('vendas_historico') && (
+          <NavLink 
+            className={({ isActive }) => isActive ? 'link active' : 'link'} 
+            to="/historico-vendas"
+          >
+            <span className="nav-icon">
+              <History size={20} aria-hidden="true" />
+            </span>
+              Histórico de vendas
           </NavLink>
           )}
 

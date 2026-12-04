@@ -4,7 +4,9 @@ import { temPermissao } from '../utils/permissoes'
 import './DetalheVenda.css'
 
 // Detalhe de uma venda já registrada: GET /eventos/{id} → VendaDetalheDTO (exige vendas_historico).
-// Uso: <DetalheVenda idVenda={id} onFechar={() => setIdVenda(null)} />
+// Cancelamento total: POST /eventos/{id}/cancelamento (exige vendas_cancelar).
+// Uso: <DetalheVenda idVenda={id} onFechar={() => setIdVenda(null)} onAlterada={(venda) => ...} />
+// onAlterada (opcional) recebe o VendaDetalheDTO atualizado depois de um cancelamento.
 
 const autenticacao = () => ({
   headers: { Authorization: `Bearer ${localStorage.getItem('tokenAdega')}` },
@@ -29,10 +31,14 @@ function mensagemDoErro(erro) {
   return 'Não foi possível carregar a venda.'
 }
 
-function DetalheVenda({ idVenda, onFechar }) {
+function DetalheVenda({ idVenda, onFechar, onAlterada }) {
   const podeVer = temPermissao('vendas_historico')
+  const podeCancelar = temPermissao('vendas_cancelar')
   // O resultado guarda o id a que se refere: enquanto não bate com idVenda, está carregando.
   const [resultado, setResultado] = useState({ id: null, venda: null, erro: null })
+  // Ação aberta no rodapé do detalhe: null | 'devolver' | 'cancelar'.
+  const [acao, setAcao] = useState(null)
+  const [devolucaoRegistrada, setDevolucaoRegistrada] = useState(null)
 
   useEffect(() => {
     if (!podeVer || idVenda == null) return undefined
@@ -64,6 +70,23 @@ function DetalheVenda({ idVenda, onFechar }) {
   const erro = !podeVer ? 'Você não tem permissão para ver o detalhe de vendas.' : resultado.erro
   const venda = carregando ? null : resultado.venda
 
+  function aoCancelar(vendaAtualizada) {
+    setAcao(null)
+    setResultado({ id: idVenda, venda: vendaAtualizada, erro: null })
+    if (onAlterada) onAlterada(vendaAtualizada)
+  }
+
+  // A venda continua CONCLUIDA depois da devolução parcial; o VendaDetalheDTO não muda.
+  function aoDevolver(devolucao) {
+    setAcao(null)
+    setDevolucaoRegistrada(devolucao)
+  }
+
+  function abrirAcao(novaAcao) {
+    setDevolucaoRegistrada(null)
+    setAcao(novaAcao)
+  }
+
   return (
     <div className="dv-fundo" role="dialog" aria-modal="true" aria-label={`Detalhe da venda ${idVenda}`} onClick={onFechar}>
       <div className="dv-modal" onClick={(evento) => evento.stopPropagation()}>
@@ -76,6 +99,33 @@ function DetalheVenda({ idVenda, onFechar }) {
         {!carregando && erro && <p className="dv-erro" role="alert">{erro}</p>}
 
         {venda && <ConteudoVenda venda={venda} />}
+
+        {devolucaoRegistrada && (
+          <p className="dv-sucesso" role="status">
+            Devolução #{devolucaoRegistrada.id} registrada: {moeda(devolucaoRegistrada.valorTotal)} em{' '}
+            {rotuloForma(devolucaoRegistrada.formaReembolso)}, no caixa #{devolucaoRegistrada.idCaixa}, por{' '}
+            {devolucaoRegistrada.funcionario} às {dataHora(devolucaoRegistrada.criadoEm)}.
+          </p>
+        )}
+
+        {venda && podeCancelar && venda.status !== 'CANCELADA' && acao === null && (
+          <div className="dv-acoes">
+            <button type="button" className="dv-btn-secundario" onClick={() => abrirAcao('devolver')}>
+              Devolver itens
+            </button>
+            <button type="button" className="dv-btn-perigo" onClick={() => abrirAcao('cancelar')}>
+              Cancelar venda
+            </button>
+          </div>
+        )}
+
+        {venda && acao === 'devolver' && (
+          <DevolverItens venda={venda} onDevolvida={aoDevolver} onVoltar={() => setAcao(null)} />
+        )}
+
+        {venda && acao === 'cancelar' && (
+          <CancelarVenda venda={venda} onCancelada={aoCancelar} onVoltar={() => setAcao(null)} />
+        )}
       </div>
     </div>
   )
@@ -100,6 +150,14 @@ function ConteudoVenda({ venda }) {
         <div><dt>Caixa</dt><dd>{venda.idCaixa != null ? `#${venda.idCaixa}` : '—'}</dd></div>
         <div><dt>Pago</dt><dd>{venda.pago ? 'Sim' : 'Não'}</dd></div>
       </dl>
+
+      {cancelada && (
+        <dl className="dv-cancelamento">
+          <div><dt>Cancelada em</dt><dd>{dataHora(venda.canceladoEm)}</dd></div>
+          <div><dt>Cancelada por</dt><dd>{venda.funcionarioCancelamento ?? '—'}</dd></div>
+          <div className="dv-cancelamento-motivo"><dt>Motivo</dt><dd>{venda.motivoCancelamento || '—'}</dd></div>
+        </dl>
+      )}
 
       {venda.valoresEstimados && (
         <p className="dv-aviso">
@@ -187,6 +245,363 @@ function ConteudoVenda({ venda }) {
         )}
       </section>
     </>
+  )
+}
+
+// Códigos de forma de pagamento do back (PagamentoVendaDTO.forma e formaReembolso da devolução).
+// Não há rota que liste as formas; são os mesmos códigos que o PDV envia (Vendas.jsx).
+const FORMA_DINHEIRO = 'DINHEIRO'
+const FORMAS_REEMBOLSO = [
+  ['DINHEIRO', 'Dinheiro'],
+  ['PIX', 'PIX'],
+  ['DEBITO', 'Cartão de débito'],
+  ['CREDITO', 'Cartão de crédito'],
+  ['FIADO', 'Fiado (abate o saldo do cliente)'],
+]
+
+const rotuloForma = (codigo) => FORMAS_REEMBOLSO.find(([valor]) => valor === codigo)?.[1] ?? codigo
+
+const mensagemDaAcao = (erro, padrao) => {
+  const mensagem = erro.response?.data?.message
+  if (mensagem) return mensagem
+  if (erro.response?.status === 403) return 'Você não tem permissão para esta ação.'
+  return padrao
+}
+
+// Caixas abertos (GET /caixas/abertos) para escolher onde sai o dinheiro. "recarregar" busca de novo
+// (ex.: depois de um 409 de caixa fechado). Com um só caixa aberto ele já vem marcado (regra do PDV).
+function useCaixasAbertos(ativo) {
+  const [caixas, setCaixas] = useState(null)
+  const [erro, setErro] = useState('')
+  const [versao, setVersao] = useState(0)
+  const [selecionado, setSelecionado] = useState('')
+
+  useEffect(() => {
+    if (!ativo) return undefined
+    let vivo = true
+
+    api.get('/caixas/abertos', autenticacao())
+      .then((resposta) => {
+        if (!vivo) return
+        setCaixas(resposta.data)
+        setErro('')
+      })
+      .catch((erroCaixas) => {
+        console.error(erroCaixas)
+        if (!vivo) return
+        setCaixas([])
+        setErro(mensagemDaAcao(erroCaixas, 'Não foi possível carregar os caixas abertos.'))
+      })
+
+    return () => { vivo = false }
+  }, [ativo, versao])
+
+  const lista = caixas ?? []
+  const efetivo = lista.some((caixa) => String(caixa.id) === selecionado)
+    ? selecionado
+    : lista.length === 1 ? String(lista[0].id) : ''
+
+  return {
+    carregando: ativo && caixas === null,
+    lista,
+    erro,
+    efetivo,
+    selecionar: setSelecionado,
+    recarregar: () => setVersao((v) => v + 1),
+  }
+}
+
+function SeletorCaixa({ rotulo, caixas }) {
+  return (
+    <>
+      <label className="dv-campo">
+        {rotulo}
+        <select
+          required
+          value={caixas.efetivo}
+          onChange={(evento) => caixas.selecionar(evento.target.value)}
+          disabled={caixas.carregando || caixas.lista.length === 0}
+        >
+          <option value="">
+            {caixas.carregando ? 'Carregando…' : caixas.lista.length === 0 ? 'Nenhum caixa aberto' : 'Selecione o caixa'}
+          </option>
+          {caixas.lista.map((caixa) => (
+            <option key={caixa.id} value={caixa.id}>
+              Caixa de {caixa.responsavel} · aberto {dataHora(caixa.abertoEm)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {caixas.erro && <p className="dv-erro" role="alert">{caixas.erro}</p>}
+      {!caixas.carregando && !caixas.erro && caixas.lista.length === 0 && (
+        <p className="dv-erro" role="alert">Não há caixa aberto. Abra um caixa antes.</p>
+      )}
+    </>
+  )
+}
+
+// Cancelamento total (POST /eventos/{id}/cancelamento). Se parte foi paga em dinheiro, ela sai da gaveta
+// de um caixa aberto escolhido aqui (o back exige idCaixa nesse caso). Eletrônico é estornado fora do caixa.
+// Venda com fiado ou com devolução parcial: o back decide e o front só mostra a resposta.
+function CancelarVenda({ venda, onCancelada, onVoltar }) {
+  const [motivo, setMotivo] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const [erro, setErro] = useState('')
+
+  const devolucaoDinheiro = (venda.pagamentos ?? [])
+    .filter((pagamento) => pagamento.forma === FORMA_DINHEIRO)
+    .reduce((soma, pagamento) => soma + Number(pagamento.valorAplicado ?? 0), 0)
+  const temDinheiro = devolucaoDinheiro > 0
+  const caixas = useCaixasAbertos(temDinheiro)
+
+  async function confirmar(evento) {
+    evento.preventDefault()
+    setEnviando(true)
+    setErro('')
+    try {
+      const corpo = { motivo: motivo.trim(), ...(temDinheiro ? { idCaixa: Number(caixas.efetivo) } : {}) }
+      const resposta = await api.post(`/eventos/${venda.id}/cancelamento`, corpo, autenticacao())
+      onCancelada(resposta.data)
+    } catch (erroCancelamento) {
+      console.error(erroCancelamento)
+      const status = erroCancelamento.response?.status
+      setErro(mensagemDaAcao(erroCancelamento, 'Não foi possível cancelar a venda.'))
+      // Caixa fechado no meio do caminho: atualiza a lista para escolher outro.
+      if (temDinheiro && (status === 404 || status === 409)) caixas.recarregar()
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <form className="dv-form-acao" onSubmit={confirmar}>
+      <h3>Cancelar venda</h3>
+      <p className="dv-nota">
+        O cancelamento é total: o estoque volta e o pagamento é estornado.
+        {temDinheiro && ` ${moeda(devolucaoDinheiro)} em dinheiro saem da gaveta do caixa escolhido.`}
+      </p>
+
+      <label className="dv-campo">
+        Motivo
+        <textarea
+          required
+          maxLength="255"
+          rows="2"
+          autoFocus
+          value={motivo}
+          onChange={(evento) => setMotivo(evento.target.value)}
+        />
+      </label>
+
+      {temDinheiro && <SeletorCaixa rotulo="Caixa de onde sai o dinheiro" caixas={caixas} />}
+
+      {erro && <p className="dv-erro" role="alert">{erro}</p>}
+
+      <div className="dv-acoes">
+        <button type="button" className="dv-btn-secundario" onClick={onVoltar} disabled={enviando}>
+          Voltar
+        </button>
+        <button
+          type="submit"
+          className="dv-btn-perigo"
+          disabled={enviando || motivo.trim() === '' || (temDinheiro && !caixas.efetivo)}
+        >
+          {enviando ? 'Cancelando…' : 'Confirmar cancelamento'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
+const centavos = (valor) => Math.round(Number(valor || 0) * 100)
+
+// Devolução parcial (POST /eventos/{id}/devolucoes). A venda continua CONCLUIDA.
+// O back exige idCaixa sempre (caixa ABERTO onde a devolução é feita) e valida: soma dos itens = valorTotal,
+// quantidade já devolvida, total devolvido ≤ total da venda, combo com retornaEstoque (409), fiado (saldo do cliente).
+function DevolverItens({ venda, onDevolvida, onVoltar }) {
+  const itensVenda = venda.itens ?? []
+  // linhas[idProduto] = { quantidade, valor, valorEditado, retornaEstoque }
+  const [linhas, setLinhas] = useState(() => Object.fromEntries(itensVenda.map((item) => [
+    item.idProduto, { quantidade: '', valor: '', valorEditado: false, retornaEstoque: true },
+  ])))
+  const [formaReembolso, setFormaReembolso] = useState('')
+  const [motivo, setMotivo] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const [erro, setErro] = useState('')
+  const caixas = useCaixasAbertos(true)
+
+  function alterarQuantidade(item, texto) {
+    setLinhas((atual) => {
+      const linha = atual[item.idProduto]
+      const quantidade = texto === '' ? '' : String(Math.min(Math.max(0, Math.trunc(Number(texto))), item.quantidade))
+      // Valor sugerido = quantidade × preço unitário gravado, até a pessoa editar o valor.
+      const valor = linha.valorEditado
+        ? linha.valor
+        : quantidade === '' || Number(quantidade) === 0
+          ? ''
+          : (Number(quantidade) * Number(item.precoUnitario ?? 0)).toFixed(2)
+      return { ...atual, [item.idProduto]: { ...linha, quantidade, valor } }
+    })
+  }
+
+  function alterarLinha(idProduto, campo, valor) {
+    setLinhas((atual) => ({
+      ...atual,
+      [idProduto]: { ...atual[idProduto], [campo]: valor, ...(campo === 'valor' ? { valorEditado: true } : {}) },
+    }))
+  }
+
+  const selecionados = itensVenda
+    .map((item) => ({ item, linha: linhas[item.idProduto] }))
+    .filter(({ linha }) => linha && Number(linha.quantidade) > 0)
+  const totalCentavos = selecionados.reduce((soma, { linha }) => soma + centavos(linha.valor), 0)
+  const valorInvalido = selecionados.some(({ linha }) => linha.valor === '' || Number(linha.valor) < 0)
+  const temDesconto = Number(venda.descontoValor ?? 0) > 0
+
+  async function confirmar(evento) {
+    evento.preventDefault()
+    setEnviando(true)
+    setErro('')
+    try {
+      const corpo = {
+        motivo: motivo.trim(),
+        idCaixa: Number(caixas.efetivo),
+        formaReembolso,
+        valorTotal: totalCentavos / 100,
+        itens: selecionados.map(({ item, linha }) => ({
+          idProduto: item.idProduto,
+          quantidade: Number(linha.quantidade),
+          valor: centavos(linha.valor) / 100,
+          retornaEstoque: linha.retornaEstoque,
+        })),
+      }
+      const resposta = await api.post(`/eventos/${venda.id}/devolucoes`, corpo, autenticacao())
+      onDevolvida(resposta.data)
+    } catch (erroDevolucao) {
+      console.error(erroDevolucao)
+      const status = erroDevolucao.response?.status
+      setErro(mensagemDaAcao(erroDevolucao, 'Não foi possível registrar a devolução.'))
+      if (status === 404 || status === 409) caixas.recarregar()
+    } finally {
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <form className="dv-form-acao" onSubmit={confirmar}>
+      <h3>Devolver itens</h3>
+      <p className="dv-nota">
+        A venda continua concluída. Informe a quantidade devolvida de cada item, o valor reembolsado e se o
+        item volta ao estoque. Quantidades já devolvidas antes são conferidas pelo sistema.
+        {temDesconto && ' Esta venda teve desconto: o valor sugerido é o preço unitário gravado; ajuste se precisar.'}
+      </p>
+
+      <div className="dv-tabela-wrap">
+        <table className="dv-tabela dv-tabela-devolucao">
+          <thead>
+            <tr>
+              <th>Produto</th>
+              <th className="dv-num">Vendido</th>
+              <th className="dv-num">Devolver</th>
+              <th className="dv-num">Valor (R$)</th>
+              <th>Volta ao estoque</th>
+            </tr>
+          </thead>
+          <tbody>
+            {itensVenda.map((item) => {
+              const linha = linhas[item.idProduto]
+              const ativo = Number(linha.quantidade) > 0
+              return (
+                <tr key={item.idProduto}>
+                  <td>{item.produto}</td>
+                  <td className="dv-num">{item.quantidade}</td>
+                  <td className="dv-num">
+                    <input
+                      type="number"
+                      min="0"
+                      max={item.quantidade}
+                      step="1"
+                      inputMode="numeric"
+                      aria-label={`Quantidade devolvida de ${item.produto}`}
+                      value={linha.quantidade}
+                      onChange={(evento) => alterarQuantidade(item, evento.target.value)}
+                      placeholder="0"
+                    />
+                  </td>
+                  <td className="dv-num">
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      aria-label={`Valor reembolsado de ${item.produto}`}
+                      value={linha.valor}
+                      disabled={!ativo}
+                      required={ativo}
+                      onChange={(evento) => alterarLinha(item.idProduto, 'valor', evento.target.value)}
+                    />
+                  </td>
+                  <td>
+                    <label className="dv-check">
+                      <input
+                        type="checkbox"
+                        checked={linha.retornaEstoque}
+                        disabled={!ativo}
+                        onChange={(evento) => alterarLinha(item.idProduto, 'retornaEstoque', evento.target.checked)}
+                      />
+                      {linha.retornaEstoque ? 'Sim' : 'Não'}
+                    </label>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <p className="dv-total-devolucao">Total a reembolsar: <strong>{moeda(totalCentavos / 100)}</strong></p>
+
+      <label className="dv-campo">
+        Forma de reembolso
+        <select required value={formaReembolso} onChange={(evento) => setFormaReembolso(evento.target.value)}>
+          <option value="">Selecione</option>
+          {FORMAS_REEMBOLSO.map(([codigo, rotulo]) => (
+            <option key={codigo} value={codigo}>{rotulo}</option>
+          ))}
+        </select>
+      </label>
+
+      <SeletorCaixa
+        rotulo={formaReembolso === FORMA_DINHEIRO ? 'Caixa de onde sai o dinheiro' : 'Caixa onde a devolução é registrada'}
+        caixas={caixas}
+      />
+
+      <label className="dv-campo">
+        Motivo
+        <textarea
+          required
+          maxLength="255"
+          rows="2"
+          value={motivo}
+          onChange={(evento) => setMotivo(evento.target.value)}
+        />
+      </label>
+
+      {erro && <p className="dv-erro" role="alert">{erro}</p>}
+
+      <div className="dv-acoes">
+        <button type="button" className="dv-btn-secundario" onClick={onVoltar} disabled={enviando}>
+          Voltar
+        </button>
+        <button
+          type="submit"
+          className="dv-btn-primario"
+          disabled={enviando || selecionados.length === 0 || valorInvalido || !formaReembolso
+            || !caixas.efetivo || motivo.trim() === ''}
+        >
+          {enviando ? 'Registrando…' : 'Registrar devolução'}
+        </button>
+      </div>
+    </form>
   )
 }
 

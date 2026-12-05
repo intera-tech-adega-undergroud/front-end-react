@@ -1,4 +1,7 @@
 .cx-pagina {
+  /* Fundo próprio, como as outras páginas: o layout (.app-layout) é claro. 62px = header fixo. */
+  min-height: calc(100vh - 62px);
+  background: #0f1115;
   padding: 25px;
   color: #e8eaed;
   font-family: Arial, Helvetica, sans-serif;

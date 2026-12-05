@@ -1,0 +1,104 @@
+/* Cobrar fiado (D-T): complementa o visual de RegistroFiado.css (modal-box, modal-input-group). */
+.modal-input-group select {
+  background: #2a2d33;
+  border: 1px solid #595e5b56;
+  border-radius: 5px;
+  color: #ffffff;
+  padding: 10px;
+  outline: none;
+  font: inherit;
+}
+
+.modal-input-group input:disabled,
+.modal-input-group select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cf-contador {
+  align-self: flex-end;
+  color: #8b929c;
+  font-size: 12px;
+}
+
+.cf-info {
+  margin: 0 0 14px;
+  color: #a6adb7;
+  font-size: 13px;
+}
+
+.cf-aviso {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  border-radius: 10px;
+  background: rgba(250, 204, 21, 0.1);
+  color: #fde68a;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.cf-aviso a {
+  color: #b7fe56;
+  font-weight: 700;
+}
+
+.cf-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #c5cbd3;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.modal-actions .btn-salvar:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cf-comprovante {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.cf-comprovante div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #2a2f36;
+  font-size: 14px;
+}
+
+.cf-comprovante dt {
+  color: #a6adb7;
+}
+
+.cf-comprovante dd {
+  margin: 0;
+  color: #e8eaed;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.cf-comprovante .cf-destaque {
+  color: #b7fe56;
+  font-weight: 700;
+}
+
+.cf-comprovante .cf-saldo {
+  border-bottom: 0;
+}
+
+.cf-quitado {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(74, 222, 128, 0.14);
+  color: #86efac;
+  font-size: 12px;
+}

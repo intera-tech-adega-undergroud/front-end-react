@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { User, UserPlus } from "lucide-react";
 import "./RegistroFiado.css";
 import LinhaFiado from "../componentes/LinhaFiado";
+import ModalCobrarFiado from "../componentes/ModalCobrarFiado";
 import iconMoney from "../assets/iconMoney.svg";
 import api from "../services/api";
 
@@ -22,11 +23,7 @@ function CreditRecordPage() {
   const [mensagem, setMensagem] = useState("");
   const [carregando, setCarregando] = useState(false);
 
-  const [cobrarModalAberto, setCobrarModalAberto] = useState(false);
   const [registroSelecionado, setRegistroSelecionado] = useState(null);
-  const [valorPagamento, setValorPagamento] = useState("");
-  const [formaPagamento, setFormaPagamento] = useState("Dinheiro");
-  const [erroPagamento, setErroPagamento] = useState("");
 
   const [paginaAtual, setPaginaAtual] = useState(1);
   const registrosPorPagina = 5;
@@ -61,60 +58,9 @@ function CreditRecordPage() {
     buscarFiados();
   }, []);
 
-  const abrirModalCobrar = (item) => {
-    setRegistroSelecionado(item);
-    setValorPagamento("");
-    setFormaPagamento("Dinheiro");
-    setErroPagamento("");
-    setCobrarModalAberto(true);
-  };
-
-  const fecharModalCobrar = () => {
-    setCobrarModalAberto(false);
-    setRegistroSelecionado(null);
-    setErroPagamento("");
-  };
-
-  const confirmarPagamento = async () => {
-    if (!registroSelecionado) return;
-
-    const valorNum = parseFloat(valorPagamento.toString().replace(",", "."));
-
-    if (isNaN(valorNum) || valorNum <= 0) {
-      setErroPagamento("Informe um valor válido para pagamento");
-      return;
-    }
-
-    if (valorNum > registroSelecionado.valor) {
-      setErroPagamento("O valor de pagamento não pode ser maior que a dívida");
-      return;
-    }
-
-    try {
-      const token = localStorage.getItem("tokenAdega");
-
-      await api.post(
-        "/fiados/pagamento",
-        {
-          idCliente: registroSelecionado.idCliente,
-          valorPagamento: valorNum,
-          formaPagamento: formaPagamento,
-        },
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-
-      fecharModalCobrar();
-      await buscarFiados();
-
-    } catch (erro) {
-      console.error("ERRO AO PAGAR FIADO:", erro);
-      setErroPagamento("Erro ao registrar pagamento.");
-    }
-  };
+  // Pagamento = RECEBIMENTO no caixa (D-T): ver componentes/ModalCobrarFiado.
+  const abrirModalCobrar = (item) => setRegistroSelecionado(item);
+  const fecharModalCobrar = () => setRegistroSelecionado(null);
 
   const salvarCliente = async () => {
     if (salvandoCliente) return;
@@ -349,86 +295,13 @@ function CreditRecordPage() {
           </div>
         )}
 
-        {cobrarModalAberto && registroSelecionado && (
-          <div className="modal-overlay" onClick={fecharModalCobrar}>
-            <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-              <div className="cobrar-modal-header">
-                <h2>Cobrar Fiado</h2>
-
-                <button className="btn-cancelar" onClick={fecharModalCobrar}>
-                  Cancelar
-                </button>
-              </div>
-
-              <div className="modal-info">
-                <p>
-                  <strong>Cliente:</strong> {registroSelecionado.cliente}
-                </p>
-
-                <p>
-                  <strong>Total da dívida:</strong> R${" "}
-                  {formatarValor(registroSelecionado.valor)}
-                </p>
-              </div>
-
-              {registroSelecionado.compras &&
-                registroSelecionado.compras.length > 0 && (
-                  <div className="cobrar-modal-list">
-                    <h3>Compras</h3>
-
-                    <ul>
-                      {registroSelecionado.compras.map((compra, index) => (
-                        <li key={index}>
-                          <span>{compra.descricao}</span>
-                          <span>R$ {formatarValor(compra.valor)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-              <div className="cobrar-modal-form">
-                <div className="modal-input-group">
-                  <label>Valor que ele vai pagar agora</label>
-
-                  <input
-                    type="text"
-                    value={valorPagamento}
-                    onChange={(e) => setValorPagamento(e.target.value)}
-                    placeholder="0,00"
-                  />
-                </div>
-
-                <div className="modal-input-group">
-                  <label>Forma de pagamento</label>
-
-                  <select
-                    value={formaPagamento}
-                    onChange={(e) => setFormaPagamento(e.target.value)}
-                  >
-                    <option value="Dinheiro">Dinheiro</option>
-                    <option value="Pix">Pix</option>
-                    <option value="Cartão de Crédito">Cartão de Crédito</option>
-                    <option value="Cartão de Débito">Cartão de Débito</option>
-                  </select>
-                </div>
-
-                {erroPagamento && (
-                  <p className="erro-pagamento">{erroPagamento}</p>
-                )}
-              </div>
-
-              <div className="modal-actions">
-                <button className="btn-salvar" onClick={confirmarPagamento}>
-                  Confirmar pagamento
-                </button>
-
-                <button className="btn-cancelar" onClick={fecharModalCobrar}>
-                  Fechar
-                </button>
-              </div>
-            </div>
-          </div>
+        {registroSelecionado && (
+          <ModalCobrarFiado
+            key={registroSelecionado.idCliente}
+            registro={registroSelecionado}
+            onFechar={fecharModalCobrar}
+            onPago={() => buscarFiados()}
+          />
         )}
 
         <div className="tabela-container">

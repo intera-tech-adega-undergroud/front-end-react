@@ -6,6 +6,7 @@ import iconMoney from "../assets/iconMoney.svg";
 import "./Vendas.css";
 import api, { textoDoErro } from "../services/api";
 import { temPermissao } from "../utils/permissoes";
+import { categoriaDe, rotuloCategoria } from "../utils/categorias";
 
 // Código de cada forma de pagamento no backend (tabela dmsao_forma_pagamento).
 const autenticacao = () => ({
@@ -31,14 +32,6 @@ function carrinhoSalvo() {
 // Busca sem diferenciar maiúsculas nem acentos.
 const normalizar = (texto) =>
   String(texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim()
-
-const categoriaDe = (produto) => produto.categoria?.categoria ?? ""
-
-// BEBIDA_FRACIONADA -> "Bebida fracionada"
-const rotuloCategoria = (codigo) => {
-  const texto = String(codigo).replace(/_/g, " ").toLowerCase()
-  return texto.charAt(0).toUpperCase() + texto.slice(1)
-}
 
 const ORDENACOES = {
   NOME_ASC: { rotulo: "Nome (A–Z)", comparar: (a, b) => a.nome.localeCompare(b.nome, "pt-BR") },
@@ -109,7 +102,8 @@ function VendasPage() {
           }
         })
 
-        setProdutosBanco(resposta.data)
+        // Exclusão lógica: produto inativo não aparece no PDV (até a decisão D-N no back).
+        setProdutosBanco(resposta.data.filter((produto) => produto.ativo !== false))
 
       } catch (erro) {
 

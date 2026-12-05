@@ -1,0 +1,158 @@
+.hp-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.hp-modal {
+  width: min(760px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  box-sizing: border-box;
+  background: #191d23;
+  border: 1px solid #39414b;
+  border-radius: 14px;
+  color: #e8eaed;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.hp-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hp-topo h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.hp-topo p {
+  margin: 4px 0 0;
+  color: #a6adb7;
+  font-size: 13px;
+}
+
+.hp-fechar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #39414b;
+  border-radius: 8px;
+  background: transparent;
+  color: #c5cbd3;
+  cursor: pointer;
+}
+
+.hp-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.hp-filtros label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #c5cbd3;
+  font-size: 12px;
+}
+
+.hp-filtros input {
+  padding: 8px 10px;
+  border: 1px solid #39414b;
+  border-radius: 8px;
+  outline: none;
+  background: #303740;
+  color: #ffffff;
+  font: inherit;
+  color-scheme: dark;
+}
+
+.hp-filtros input:focus {
+  border-color: #4ade80;
+}
+
+.hp-filtros button {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #4ade80;
+  color: #08130c;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hp-filtros .hp-secundario {
+  background: transparent;
+  border: 1px solid #39414b;
+  color: #c5cbd3;
+}
+
+.hp-info {
+  margin: 0;
+  padding: 14px 0;
+  color: #a6adb7;
+  font-size: 14px;
+  text-align: center;
+}
+
+.hp-aviso {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.hp-erro {
+  background: rgba(255, 59, 48, 0.12);
+  border: 1px solid rgba(255, 59, 48, 0.5);
+}
+
+.hp-tabela-wrap {
+  overflow-x: auto;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+}
+
+.hp-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.hp-tabela th,
+.hp-tabela td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #262c33;
+  text-align: left;
+  background: transparent;
+}
+
+.hp-tabela th {
+  color: #a6adb7;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hp-tabela tr:last-child td {
+  border-bottom: 0;
+}
+
+.hp-tabela .hp-num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

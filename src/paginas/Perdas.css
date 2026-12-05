@@ -7,7 +7,7 @@
   font-family: Arial, Helvetica, sans-serif;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow-y: auto;
 }
 
 h1 {
@@ -50,7 +50,8 @@ table {
 
 .perdas-table-wrap {
   flex: 1;
-  min-height: 0;
+  /* A página rola (garrafas abertas em cima); a tabela não encolhe até sumir. */
+  min-height: 220px;
   overflow: auto;
   border-radius: 8px;
 }

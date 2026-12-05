@@ -4,7 +4,9 @@
   padding: 25px;
   height: calc(100vh - 62px);
   min-height: 0;
-  overflow: hidden;
+  /* Rola quando filtros + tabela + paginação passam da altura da tela. */
+  overflow-y: auto;
+  box-sizing: border-box;
   font-family: Arial, Helvetica, sans-serif;
 }
 
@@ -48,6 +50,9 @@
 }
 
 .btn-add-nf{
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   background: #292c2a1d;
   color: white;
   padding: 10px 16px;
@@ -120,6 +125,133 @@ button:hover {
   margin-top: 15px;
   color: #4ade80;
   font-weight: bold;
+}
+
+/* Mensagens padronizadas: sucesso (verde, padrão), erro (vermelho), info (cinza) */
+.mensagem-erro {
+  color: #fca5a5;
+}
+
+.mensagem-info {
+  color: #a6adb7;
+}
+
+/* Filtros da tabela */
+.filtros-produtos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  margin: 16px 0 12px;
+}
+
+.filtros-produtos label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #c5cbd3;
+  font-size: 12px;
+}
+
+.filtros-produtos select {
+  min-width: 190px;
+  padding: 8px 10px;
+  border: 1px solid #39414b;
+  border-radius: 8px;
+  outline: none;
+  background: #303740;
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  color-scheme: dark;
+}
+
+.filtros-produtos select:focus {
+  border-color: #4ade80;
+}
+
+.filtros-produtos-contagem {
+  margin-left: auto;
+  color: #a6adb7;
+  font-size: 13px;
+}
+
+.col-num {
+  text-align: right !important;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.produtos-vazio {
+  padding: 28px 12px;
+  color: #a6adb7;
+  text-align: center;
+}
+
+/* Saldo: mesmas cores da reposição (amarelo = no mínimo ou abaixo, vermelho = sem estoque) */
+.saldo-estoque {
+  display: inline-block;
+  min-width: 28px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  text-align: center;
+}
+
+.saldo-baixo {
+  background: rgba(250, 204, 21, 0.14);
+  color: #fde68a;
+}
+
+.saldo-zerado {
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
+}
+
+/* Ações da linha: texto + ícone, sem emoji */
+.acoes-produto {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.acoes-produto .btn-acao {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  padding: 5px 10px;
+  border: 1px solid #39414b;
+  border-radius: 8px;
+  background: transparent;
+  color: #c5cbd3;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.acoes-produto .btn-acao:hover {
+  border-color: #a6adb7;
+  background: transparent;
+  color: #e8eaed;
+}
+
+.acoes-produto .btn-acao-perigo {
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fca5a5;
+}
+
+.acoes-produto .btn-acao-perigo:hover {
+  border-color: #f87171;
+  color: #fecaca;
+}
+
+.acoes-vazio {
+  color: #8b929c;
+}
+
+.aviso-exclusao {
+  color: #c5cbd3;
+  font-size: 14px;
 }
 
 .estado-erro-produtos {

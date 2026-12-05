@@ -1,16 +1,71 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { FileText, Upload, X } from "lucide-react";
+import { FileText, History, Pencil, Trash2, Upload, X } from "lucide-react";
 import Buscar from "../componentes/Buscar";
 import iconCaixaEstoque from "../assets/iconCaixaEstoque.png";
 import "../paginas/Produtos.css";
 import iconCaixa from "../assets/iconCaixa.png";
 import api, { textoDoErro, API_TIMEOUT_UPLOAD_MS } from "../services/api";
 import { temPermissao } from "../utils/permissoes";
+import { CATEGORIAS, categoriaDe, rotuloCategoria } from "../utils/categorias";
+import HistoricoPrecoProduto from "../componentes/HistoricoPrecoProduto";
+
+// Filtros de estoque da tabela. "No mínimo ou abaixo" segue a reposição do back (saldo <= mínimo).
+const FILTROS_ESTOQUE = {
+  "": "Todo o estoque",
+  ABAIXO_MINIMO: "No mínimo ou abaixo",
+  SEM_ESTOQUE: "Sem estoque",
+};
+
+const saldoDe = (produto) => Number(produto.qtdUnidade ?? 0);
+const minimoDe = (produto) => (produto.qtdMinimo == null ? null : Number(produto.qtdMinimo));
+
+function situacaoEstoque(produto) {
+  if (saldoDe(produto) <= 0) return "zerado";
+  const minimo = minimoDe(produto);
+  if (minimo != null && saldoDe(produto) <= minimo) return "baixo";
+  return "ok";
+}
+
+function mensagemDoErro(error, padrao) {
+  const status = error.response?.status;
+  const detalhe = error.response?.data?.message;
+  if (detalhe) return detalhe;
+  if (status === 403) return "Você não tem permissão para esta ação.";
+  if (status === 404) return "Produto não encontrado.";
+  return padrao;
+}
 
 function ProductsPage() {
   const [produtos, setProdutos] = useState([]);
   const [mensagem, setMensagem] = useState("");
+  const [tipoMensagem, setTipoMensagem] = useState("sucesso");
+  const [erroCarregar, setErroCarregar] = useState(false);
+  const [textoBusca, setTextoBusca] = useState("");
+  const [filtroCategoria, setFiltroCategoria] = useState("");
+  const [filtroEstoque, setFiltroEstoque] = useState("");
+  const [historicoDe, setHistoricoDe] = useState(null);
+
+  const podeCriar = temPermissao("produtos_criar");
+  const podeExcluir = temPermissao("produtos_excluir");
+  const podeVerPrecos = temPermissao("produtos_preco");
+  const podeDarEntrada = temPermissao("estoque_entrada");
+
+  // Exclusão lógica: inativos (ativo=false) saem das listas até a decisão D-N no back.
+  const produtosAtivos = produtos.filter((p) => p.ativo !== false);
+
+  // Mensagens padronizadas: sucesso (verde), erro (vermelho), info (cinza). Somem sozinhas,
+  // menos "info" (ex.: lendo a nota), que é trocada pela mensagem seguinte.
+  function avisar(texto, tipo = "sucesso") {
+    setMensagem(texto);
+    setTipoMensagem(tipo);
+  }
+
+  useEffect(() => {
+    if (!mensagem || tipoMensagem === "info") return undefined;
+    const timer = setTimeout(() => setMensagem(""), 4000);
+    return () => clearTimeout(timer);
+  }, [mensagem, tipoMensagem]);
 
   const [modalEditar, setModalEditar] = useState(false);
   const [modalAdicionar, setModalAdicionar] = useState(false);
@@ -69,31 +124,20 @@ function ProductsPage() {
         },
       });
       setProdutos(resposta.data);
+      setErroCarregar(false);
     } catch (error) {
       if (error.response) {
         console.log("STATUS PRODUTOS:", error.response.status);
         console.log("ERRO BACKEND PRODUTOS:", textoDoErro(error.response.data));
       }
       console.error("Erro de conexão com o servidor.", error);
-      setMensagem("Erro ao carregar produtos.");
+      setErroCarregar(true);
     }
   }
 
   useEffect(() => {
     carregarProdutos();
   }, []);
-
-  async function buscar(texto) {
-    if (!texto.trim()) {
-      carregarProdutos();
-      return;
-    }
-
-    const filtrados = produtos.filter((p) =>
-      p.nome.toLowerCase().includes(texto.toLowerCase())
-    );
-    setProdutos(filtrados);
-  }
 
   async function abrirModalEditar(idProduto) {
     const produto = produtos.find((p) => p.idProduto === idProduto);
@@ -104,7 +148,7 @@ function ProductsPage() {
         preco: produto.preco || "",
         embalagem: produto.embalagem || "ND",
         volumeMl: produto.volumeMl || "",
-        qtdMinima: produto.qtdMinima || "",
+        qtdMinima: produto.qtdMinimo ?? "",
         qtdUnidade: produto.qtdUnidade || "",
         categoria: produto.categoria?.categoria || produto.categoria || "",
         idProduto: idProduto,
@@ -134,7 +178,7 @@ function ProductsPage() {
       });
 
       setModalEditar(false);
-      setMensagem("Produto editado com sucesso!");
+      avisar("Produto atualizado.");
       carregarProdutos();
 
       setFormEditar({
@@ -149,7 +193,7 @@ function ProductsPage() {
       });
     } catch (error) {
       console.error(error);
-      setMensagem("Erro ao editar produto.");
+      avisar(mensagemDoErro(error, "Não foi possível salvar o produto."), "erro");
     }
   }
 
@@ -171,13 +215,13 @@ function ProductsPage() {
         },
       });
 
-      setMensagem("Produto excluído com sucesso!");
+      avisar("Produto excluído. Vendas antigas e históricos foram mantidos.");
       setModalExcluir(false);
       setProdutoParaExcluir(null);
       carregarProdutos();
     } catch (error) {
       console.error(error);
-      setMensagem("Erro ao excluir o produto do servidor.");
+      avisar(mensagemDoErro(error, "Não foi possível excluir o produto."), "erro");
     }
   }
 
@@ -187,7 +231,7 @@ function ProductsPage() {
     console.log("TOKEN:", token);
 
     if (!token) {
-      setMensagem("Você precisa fazer login novamente.");
+      avisar("Sua sessão expirou. Entre novamente.", "erro");
       return;
     }
 
@@ -210,7 +254,7 @@ function ProductsPage() {
         },
       });
 
-      setMensagem("Produto cadastrado com sucesso!");
+      avisar("Produto cadastrado.");
       setModalAdicionar(false);
       carregarProdutos();
     } catch (error) {
@@ -218,7 +262,7 @@ function ProductsPage() {
         console.log("ERRO BACKEND:", textoDoErro(error.response.data));
       }
       console.error(error);
-      setMensagem("Erro ao cadastrar produto");
+      avisar(mensagemDoErro(error, "Não foi possível cadastrar o produto."), "erro");
     }
   }
 
@@ -226,16 +270,14 @@ function ProductsPage() {
     const token = localStorage.getItem("tokenAdega");
 
     if (!formAdicionarEstoque.idProduto || !formAdicionarEstoque.quantidade) {
-      setMensagem("Preencha o produto e a quantidade para repor o estoque.");
-      setTimeout(() => setMensagem(""), 3000);
+      avisar("Escolha o produto e a quantidade para repor o estoque.", "erro");
       return;
     }
 
     const qtdAdicionada = Number(formAdicionarEstoque.quantidade);
 
     if (qtdAdicionada <= 0) {
-      setMensagem("A quantidade deve ser maior que zero.");
-      setTimeout(() => setMensagem(""), 3000);
+      avisar("A quantidade deve ser maior que zero.", "erro");
       return;
     }
 
@@ -251,7 +293,7 @@ function ProductsPage() {
       );
 
       setModalAdicionarEstoque(false);
-      setMensagem("Estoque abastecido com sucesso!");
+      avisar("Estoque reposto.");
       setFormAdicionarEstoque({ idProduto: "", quantidade: "" });
 
       carregarProdutos();
@@ -268,10 +310,8 @@ function ProductsPage() {
       });
     } catch (error) {
       console.error(error);
-      setMensagem("Erro ao editar produto.");
+      avisar(mensagemDoErro(error, "Não foi possível repor o estoque."), "erro");
     }
-
-    setTimeout(() => setMensagem(""), 3000);
   }
 
   function selecionarArquivoNotaFiscal(arquivo) {
@@ -296,7 +336,7 @@ function ProductsPage() {
 
   async function lerNotaFiscal() {
     if (!arquivoNotaFiscal) {
-      setMensagem("Selecione uma imagem ou PDF da nota fiscal.");
+      avisar("Selecione uma imagem ou PDF da nota fiscal.", "erro");
       return;
     }
 
@@ -307,7 +347,7 @@ function ProductsPage() {
 
     try {
       setCarregandoNotaFiscal(true);
-      setMensagem("Lendo nota fiscal...");
+      avisar("Lendo a nota fiscal…", "info");
 
       // O Axios define o Content-Type multipart (com boundary) automaticamente para FormData
       const resposta = await api.post("/notas-fiscais/ocr", formData, {
@@ -322,10 +362,10 @@ function ProductsPage() {
       setTextoNotaFiscal(dados.textoExtraido);
       identificarProdutosNaNota(dados.textoExtraido);
 
-      setMensagem("Nota fiscal lida com sucesso!");
+      avisar("Nota fiscal lida.");
     } catch (error) {
       console.error(error);
-      setMensagem("Erro ao processar nota fiscal.");
+      avisar("Não foi possível ler a nota fiscal.", "erro");
     } finally {
       setCarregandoNotaFiscal(false);
     }
@@ -393,7 +433,7 @@ function ProductsPage() {
 
     const encontrados = [];
 
-    produtos.forEach((produto) => {
+    produtosAtivos.forEach((produto) => {
       const nomeProdutoSemGenericos = removerPalavrasGenericas(produto.nome);
 
       const indexProduto = linhas.findIndex((linha) => {
@@ -425,7 +465,7 @@ function ProductsPage() {
     setItensNotaFiscal(encontrados);
 
     if (encontrados.length === 0) {
-      setMensagem("Nenhum produto cadastrado foi encontrado na nota fiscal.");
+      avisar("Nenhum produto cadastrado foi encontrado na nota fiscal.", "erro");
     }
   }
 
@@ -433,8 +473,7 @@ function ProductsPage() {
     const token = localStorage.getItem("tokenAdega");
 
     if (itensNotaFiscal.length === 0) {
-      setMensagem("Nenhum produto correspondente foi encontrado na nota.");
-      setTimeout(() => setMensagem(""), 3000);
+      avisar("Nenhum produto cadastrado foi encontrado na nota fiscal.", "erro");
       return;
     }
 
@@ -455,8 +494,7 @@ function ProductsPage() {
         }
       }
 
-      setMensagem("Estoque atualizado com sucesso pela nota fiscal!");
-      setTimeout(() => setMensagem(""), 3000);
+      avisar("Estoque atualizado pela nota fiscal.");
 
       setModalNotaFiscal(false);
       setArquivoNotaFiscal(null);
@@ -466,17 +504,42 @@ function ProductsPage() {
       carregarProdutos();
     } catch (error) {
       console.error(error);
-      setMensagem("Erro ao atualizar estoque pela nota fiscal.");
+      avisar("Não foi possível atualizar o estoque pela nota fiscal.", "erro");
     }
 
   }
 
-  const totalPaginas = Math.ceil(produtos.length / produtosPorPagina);
+  // Busca (nome ou código), categoria e situação do estoque; tudo sobre os ativos.
+  const termoBusca = textoBusca.trim().toLowerCase();
+  const produtosFiltrados = produtosAtivos.filter((produto) => {
+    if (termoBusca && !(
+      String(produto.nome ?? "").toLowerCase().includes(termoBusca) ||
+      String(produto.idProduto) === termoBusca.replace("#", "")
+    )) return false;
+    if (filtroCategoria && categoriaDe(produto) !== filtroCategoria) return false;
+    if (filtroEstoque === "SEM_ESTOQUE" && saldoDe(produto) > 0) return false;
+    if (filtroEstoque === "ABAIXO_MINIMO" && situacaoEstoque(produto) === "ok") return false;
+    return true;
+  });
+  const categoriasPresentes = [...new Set([...Object.keys(CATEGORIAS), ...produtosAtivos.map(categoriaDe)])]
+    .filter(Boolean);
+  const filtrosAtivos = Boolean(termoBusca || filtroCategoria || filtroEstoque);
 
-  const indiceInicial = (paginaAtual - 1) * produtosPorPagina;
+  const totalPaginas = Math.ceil(produtosFiltrados.length / produtosPorPagina);
+  // Página válida mesmo quando a lista encolhe (filtro, exclusão).
+  const paginaVisivel = Math.min(paginaAtual, Math.max(totalPaginas, 1));
+
+  function mudarFiltro(atualizar) {
+    return (valor) => {
+      atualizar(valor);
+      setPaginaAtual(1);
+    };
+  }
+
+  const indiceInicial = (paginaVisivel - 1) * produtosPorPagina;
   const indiceFinal = indiceInicial + produtosPorPagina;
 
-  const produtosPaginados = produtos.slice(indiceInicial, indiceFinal);
+  const produtosPaginados = produtosFiltrados.slice(indiceInicial, indiceFinal);
 
   return (
     <div className="produtos-container">
@@ -487,48 +550,80 @@ function ProductsPage() {
       
 
       <div className="top-bar">
-        <Buscar placeholder="Buscar por nome do produto..." onSearch={buscar} />
+        <Buscar placeholder="Buscar por nome ou código..." onSearch={mudarFiltro(setTextoBusca)} />
 
         <div className="top-bar-buttons">
-          <button
-            className="btn-add-nf"
-            onClick={() => setModalNotaFiscal(true)}
-          >
-            🧾 Ler Nota Fiscal
-          </button>
+          {podeDarEntrada && (
+            <button
+              className="btn-add-nf"
+              onClick={() => setModalNotaFiscal(true)}
+            >
+              <FileText size={16} aria-hidden="true" />
+              Ler nota fiscal
+            </button>
+          )}
 
-          <button
-            className="btn-add-estoque"
-            onClick={() => setModalAdicionarEstoque(true)}
-          >
-            <img className="icon-repor-estoque" src={iconCaixaEstoque} alt="" />
-            Repor Estoque
-          </button>
+          {podeDarEntrada && (
+            <button
+              className="btn-add-estoque"
+              onClick={() => setModalAdicionarEstoque(true)}
+            >
+              <img className="icon-repor-estoque" src={iconCaixaEstoque} alt="" />
+              Repor estoque
+            </button>
+          )}
 
-          <button
-            className="btn-adicionar"
-            onClick={() => setModalAdicionar(true)}
-          >
-            + Cadastrar produto
-          </button>
+          {podeCriar && (
+            <button
+              className="btn-adicionar"
+              onClick={() => setModalAdicionar(true)}
+            >
+              + Cadastrar produto
+            </button>
+          )}
         </div>
+      </div>
+
+      <div className="filtros-produtos">
+        <label>
+          <span>Categoria</span>
+          <select value={filtroCategoria} onChange={(e) => mudarFiltro(setFiltroCategoria)(e.target.value)}>
+            <option value="">Todas as categorias</option>
+            {categoriasPresentes.map((codigo) => (
+              <option key={codigo} value={codigo}>{rotuloCategoria(codigo)}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Estoque</span>
+          <select value={filtroEstoque} onChange={(e) => mudarFiltro(setFiltroEstoque)(e.target.value)}>
+            {Object.entries(FILTROS_ESTOQUE).map(([codigo, rotulo]) => (
+              <option key={codigo} value={codigo}>{rotulo}</option>
+            ))}
+          </select>
+        </label>
+        <span className="filtros-produtos-contagem" role="status">
+          {produtosFiltrados.length} {produtosFiltrados.length === 1 ? "produto" : "produtos"}
+        </span>
       </div>
 
       <table>
         <thead>
           <tr>
             <th>Produto</th>
-            <th>Estoque</th>
-            <th>Preço de custo</th>
-            <th>Preço de venda</th>
+            <th>Categoria</th>
+            <th className="col-num">Estoque</th>
+            <th className="col-num">Mínimo</th>
+            <th className="col-num">Preço de custo</th>
+            <th className="col-num">Preço de venda</th>
             <th>Ações</th>
           </tr>
         </thead>
 
         <tbody>
-          {mensagem === "Erro ao carregar produtos." ? (
+          {erroCarregar ? (
             <tr>
-              <td colSpan="5">
+              <td colSpan="7">
                 <section className="estado-erro-produtos" role="alert">
                   <div className="estado-erro-produtos-icone">
                     <img src={iconCaixa} alt="" />
@@ -538,21 +633,53 @@ function ProductsPage() {
                 </section>
               </td>
             </tr>
+          ) : produtosFiltrados.length === 0 ? (
+            <tr>
+              <td colSpan="7" className="produtos-vazio">
+                {filtrosAtivos ? "Nenhum produto encontrado com esses filtros." : "Nenhum produto cadastrado."}
+              </td>
+            </tr>
           ) : (
-            produtosPaginados.map((item) => (
+            produtosPaginados.map((item) => {
+              const situacao = situacaoEstoque(item);
+              return (
                 <tr key={item.idProduto}>
                   <td>{item.nome}</td>
-                  <td>{item.qtdUnidade}</td>
-                  <td>R$ {Number(item.custoUnitario || 0).toFixed(2)}</td>
-                  <td>R$ {Number(item.preco || 0).toFixed(2)}</td>
+                  <td>{rotuloCategoria(categoriaDe(item))}</td>
+                  <td className="col-num">
+                    <span
+                      className={`saldo-estoque saldo-${situacao}`}
+                      title={situacao === "zerado" ? "Sem estoque" : situacao === "baixo" ? "No mínimo ou abaixo" : undefined}
+                    >
+                      {saldoDe(item)}
+                    </span>
+                  </td>
+                  <td className="col-num">{minimoDe(item) ?? "—"}</td>
+                  <td className="col-num">R$ {Number(item.custoUnitario || 0).toFixed(2)}</td>
+                  <td className="col-num">R$ {Number(item.preco || 0).toFixed(2)}</td>
                   <td>
-                    <button onClick={() => abrirModalEditar(item.idProduto)}>
-                      ✏️
-                    </button>
-                    <button onClick={() => abrirModalExcluir(item)}>🗑</button>
+                    <div className="acoes-produto">
+                      {podeCriar && (
+                        <button type="button" className="btn-acao" onClick={() => abrirModalEditar(item.idProduto)}>
+                          <Pencil size={14} aria-hidden="true" /> Editar
+                        </button>
+                      )}
+                      {podeVerPrecos && (
+                        <button type="button" className="btn-acao" onClick={() => setHistoricoDe(item)}>
+                          <History size={14} aria-hidden="true" /> Histórico de preços
+                        </button>
+                      )}
+                      {podeExcluir && (
+                        <button type="button" className="btn-acao btn-acao-perigo" onClick={() => abrirModalExcluir(item)}>
+                          <Trash2 size={14} aria-hidden="true" /> Excluir
+                        </button>
+                      )}
+                      {!podeCriar && !podeVerPrecos && !podeExcluir && <span className="acoes-vazio">—</span>}
+                    </div>
                   </td>
                 </tr>
-            ))
+              );
+            })
           )}
         </tbody>
       </table>
@@ -560,8 +687,8 @@ function ProductsPage() {
       {totalPaginas > 1 && (
         <div className="paginacao-produtos">
           <button
-            disabled={paginaAtual === 1}
-            onClick={() => setPaginaAtual(paginaAtual - 1)}
+            disabled={paginaVisivel === 1}
+            onClick={() => setPaginaAtual(paginaVisivel - 1)}
           >
             Anterior
           </button>
@@ -569,7 +696,7 @@ function ProductsPage() {
           {Array.from({ length: totalPaginas }, (_, index) => (
             <button
               key={index + 1}
-              className={paginaAtual === index + 1 ? "pagina-ativa" : ""}
+              className={paginaVisivel === index + 1 ? "pagina-ativa" : ""}
               onClick={() => setPaginaAtual(index + 1)}
             >
               {index + 1}
@@ -577,16 +704,22 @@ function ProductsPage() {
           ))}
 
           <button
-            disabled={paginaAtual === totalPaginas}
-            onClick={() => setPaginaAtual(paginaAtual + 1)}
+            disabled={paginaVisivel === totalPaginas}
+            onClick={() => setPaginaAtual(paginaVisivel + 1)}
           >
             Próxima
           </button>
         </div>
       )}
 
-      {mensagem && mensagem !== "Erro ao carregar produtos." && (
-        <div className="mensagem">{mensagem}</div>
+      {mensagem && (
+        <div className={`mensagem mensagem-${tipoMensagem}`} role={tipoMensagem === "erro" ? "alert" : "status"}>
+          {mensagem}
+        </div>
+      )}
+
+      {historicoDe && (
+        <HistoricoPrecoProduto produto={historicoDe} onFechar={() => setHistoricoDe(null)} />
       )}
 
       {/* MODAL LER NOTA FISCAL */}
@@ -1084,7 +1217,7 @@ function ProductsPage() {
                   }
                 >
                   <option value="">Selecione um produto...</option>
-                  {produtos.map((p) => (
+                  {produtosAtivos.map((p) => (
                     <option key={p.idProduto} value={p.idProduto}>
                       {p.nome}
                     </option>
@@ -1133,13 +1266,14 @@ function ProductsPage() {
         createPortal(
           <div className="modal-fundo">
             <div className="modal-caixa">
-              <h3>Excluir Produto</h3>
+              <h3>Excluir produto</h3>
               <p>
-                Tem certeza que deseja excluir o produto{" "}
+                Excluir o produto{" "}
                 <strong>{produtoParaExcluir?.nome}</strong>?
               </p>
-              <p style={{ color: "red", fontSize: "14px" }}>
-                Esta ação não poderá ser desfeita.
+              <p className="aviso-exclusao">
+                Ele sai da lista de produtos e do PDV. Vendas antigas, histórico de preços e movimentos de
+                estoque são mantidos.
               </p>
 
               <div className="modal-botoes">
@@ -1156,7 +1290,7 @@ function ProductsPage() {
                   style={{ backgroundColor: "#d9534f", color: "white" }}
                   onClick={excluir}
                 >
-                  Confirmar Exclusão
+                  Excluir produto
                 </button>
               </div>
             </div>

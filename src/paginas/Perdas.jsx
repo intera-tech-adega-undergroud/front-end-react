@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import Buscar from "../componentes/Buscar";
+import GarrafasAbertas from "../componentes/GarrafasAbertas";
+import { temPermissao } from "../utils/permissoes";
 import "./Perdas.css";
 
 function PerdasPage() {
@@ -115,6 +117,8 @@ function PerdasPage() {
     <div className="perdas-container">
       <h1>Perdas</h1>
       <p className="paragrafo">Registre perdas de produtos e acompanhe os prejuízos da sua adega.</p>
+
+      {temPermissao("estoque_ver") && <GarrafasAbertas />}
 
       <div className="top-bar">
         <Buscar placeholder="Buscar perda..." onSearch={buscar} />

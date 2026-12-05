@@ -1,0 +1,382 @@
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { History, RefreshCw, X } from 'lucide-react'
+import api from '../services/api'
+import { temPermissao } from '../utils/permissoes'
+import './GarrafasAbertas.css'
+
+// Garrafas abertas (item 7): volume restante, amostra/perda e movimentos de cada garrafa.
+// - GET /unidadesBebidas/status/ABERTO (estoque_ver)
+// - POST /unidadesBebidas/{id}/saidas { tipo: AMOSTRA|PERDA, ml, motivo } (estoque_perdas)
+// - GET /unidadesBebidas/{id}/movimentos (estoque_ver), mais recente primeiro
+
+const autenticacao = () => ({
+  headers: { Authorization: `Bearer ${localStorage.getItem('tokenAdega')}` },
+})
+
+const TIPO_MOVIMENTO = {
+  ABERTURA: 'Abertura',
+  VENDA: 'Venda',
+  AMOSTRA: 'Amostra',
+  PERDA: 'Perda',
+  AJUSTE: 'Ajuste',
+  CANCELAMENTO: 'Cancelamento',
+}
+
+const ml = (valor) => `${Number(valor ?? 0).toLocaleString('pt-BR')} ml`
+
+const dataHora = (iso) =>
+  iso
+    ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    : '—'
+
+function mensagemDoErro(erro, padrao) {
+  const status = erro.response?.status
+  const mensagem = erro.response?.data?.message
+  if (status === 409) {
+    return mensagem || 'Não foi possível registrar: a quantidade passa do volume da garrafa ou a garrafa não está aberta.'
+  }
+  if (mensagem) return mensagem
+  if (status === 403) return 'Você não tem permissão para esta ação.'
+  if (status === 404) return 'Garrafa não encontrada.'
+  return padrao
+}
+
+function GarrafasAbertas() {
+  const podeRegistrar = temPermissao('estoque_perdas')
+  const [versao, setVersao] = useState(0)
+  const [resultado, setResultado] = useState({ versao: -1, garrafas: [], erro: null })
+  const [texto, setTexto] = useState('')
+  const [saida, setSaida] = useState(null)
+  const [movimentosDe, setMovimentosDe] = useState(null)
+  const [aviso, setAviso] = useState(null)
+
+  useEffect(() => {
+    let ativo = true
+    api.get('/unidadesBebidas/status/ABERTO', autenticacao())
+      .then((resposta) => {
+        if (ativo) setResultado({ versao, garrafas: Array.isArray(resposta.data) ? resposta.data : [], erro: null })
+      })
+      .catch((erro) => {
+        console.error(erro)
+        if (ativo) setResultado({ versao, garrafas: [], erro: mensagemDoErro(erro, 'Não foi possível carregar as garrafas abertas.') })
+      })
+    return () => { ativo = false }
+  }, [versao])
+
+  useEffect(() => {
+    if (!aviso) return undefined
+    const timer = setTimeout(() => setAviso(null), 5000)
+    return () => clearTimeout(timer)
+  }, [aviso])
+
+  const carregando = resultado.versao !== versao
+  const termo = texto.trim().toLowerCase()
+  const garrafas = resultado.garrafas
+    .filter((g) => !termo || String(g.produto?.nome ?? '').toLowerCase().includes(termo))
+    .sort((a, b) => String(a.produto?.nome ?? '').localeCompare(String(b.produto?.nome ?? ''), 'pt-BR'))
+
+  function saidaRegistrada(movimento) {
+    setSaida(null)
+    setAviso({
+      tipo: 'sucesso',
+      texto: `${TIPO_MOVIMENTO[movimento?.tipo] ?? 'Saída'} registrada: restam ${ml(movimento?.mlPosterior)} na garrafa.`,
+    })
+    setVersao((v) => v + 1)
+  }
+
+  return (
+    <section className="ga-secao" aria-labelledby="ga-titulo">
+      <div className="ga-topo">
+        <div>
+          <h2 id="ga-titulo">Garrafas abertas</h2>
+          <p>Volume restante das garrafas de bebida fracionada. Registre amostras e perdas em ml.</p>
+        </div>
+        <div className="ga-topo-acoes">
+          <input
+            type="search"
+            className="ga-busca"
+            placeholder="Buscar produto..."
+            aria-label="Buscar garrafa por produto"
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+          />
+          <button type="button" className="ga-botao-secundario" onClick={() => setVersao((v) => v + 1)}>
+            <RefreshCw size={14} aria-hidden="true" /> Atualizar
+          </button>
+        </div>
+      </div>
+
+      {aviso && (
+        <p className={`ga-aviso ga-${aviso.tipo}`} role="status">{aviso.texto}</p>
+      )}
+
+      {carregando && <p className="ga-info">Carregando…</p>}
+      {!carregando && resultado.erro && <p className="ga-aviso ga-erro" role="alert">{resultado.erro}</p>}
+      {!carregando && !resultado.erro && garrafas.length === 0 && (
+        <p className="ga-info">{termo ? 'Nenhuma garrafa aberta para essa busca.' : 'Nenhuma garrafa aberta no momento.'}</p>
+      )}
+
+      {!carregando && !resultado.erro && garrafas.length > 0 && (
+        <div className="ga-tabela-wrap">
+          <table className="ga-tabela">
+            <thead>
+              <tr>
+                <th>Garrafa</th>
+                <th>Produto</th>
+                <th>Restante</th>
+                <th>Aberta em</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {garrafas.map((garrafa) => {
+                const inicial = Number(garrafa.mlInicial) || 0
+                const atual = Number(garrafa.mlAtual) || 0
+                const pct = inicial > 0 ? Math.min(Math.max((atual / inicial) * 100, 0), 100) : 0
+                return (
+                  <tr key={garrafa.idUnidadeBebida}>
+                    <td className="ga-codigo">#{garrafa.idUnidadeBebida}</td>
+                    <td>{garrafa.produto?.nome ?? '—'}</td>
+                    <td>
+                      <div className="ga-volume">
+                        <span>{ml(atual)} <span className="ga-de">de {ml(inicial)}</span></span>
+                        <div
+                          className="ga-trilho"
+                          role="meter"
+                          aria-valuemin={0}
+                          aria-valuemax={inicial}
+                          aria-valuenow={atual}
+                          aria-label={`Restam ${ml(atual)} de ${ml(inicial)}`}
+                        >
+                          <div className={`ga-preenchimento${pct <= 20 ? ' ga-baixo' : ''}`} style={{ width: `${pct}%` }} />
+                        </div>
+                      </div>
+                    </td>
+                    <td>{dataHora(garrafa.abertaEm)}</td>
+                    <td>
+                      <div className="ga-acoes">
+                        {podeRegistrar && (
+                          <button type="button" className="ga-botao" onClick={() => setSaida(garrafa)}>
+                            Registrar saída
+                          </button>
+                        )}
+                        <button type="button" className="ga-botao-secundario" onClick={() => setMovimentosDe(garrafa)}>
+                          <History size={14} aria-hidden="true" /> Movimentos
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {saida && (
+        <ModalSaida
+          garrafa={saida}
+          onFechar={() => setSaida(null)}
+          onRegistrada={saidaRegistrada}
+          onDesatualizada={() => setVersao((v) => v + 1)}
+        />
+      )}
+      {movimentosDe && <ModalMovimentos garrafa={movimentosDe} onFechar={() => setMovimentosDe(null)} />}
+    </section>
+  )
+}
+
+function Modal({ titulo, subtitulo, onFechar, largo, children }) {
+  useEffect(() => {
+    const fecharEsc = (evento) => { if (evento.key === 'Escape') onFechar() }
+    document.addEventListener('keydown', fecharEsc)
+    return () => document.removeEventListener('keydown', fecharEsc)
+  }, [onFechar])
+
+  return createPortal(
+    <div className="ga-fundo" onClick={onFechar}>
+      <div
+        className={`ga-modal${largo ? ' ga-modal-largo' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={titulo}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="ga-modal-topo">
+          <div>
+            <h3>{titulo}</h3>
+            {subtitulo && <p>{subtitulo}</p>}
+          </div>
+          <button type="button" className="ga-fechar" aria-label="Fechar" onClick={onFechar}>
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  )
+}
+
+function ModalSaida({ garrafa, onFechar, onRegistrada, onDesatualizada }) {
+  const [tipo, setTipo] = useState('AMOSTRA')
+  const [quantidade, setQuantidade] = useState('')
+  const [motivo, setMotivo] = useState('')
+  const [erro, setErro] = useState('')
+  const [enviando, setEnviando] = useState(false)
+  const disponivel = Number(garrafa.mlAtual) || 0
+
+  async function registrar(evento) {
+    evento.preventDefault()
+    const valor = Number(quantidade)
+    if (!Number.isInteger(valor) || valor <= 0) {
+      setErro('Informe a quantidade em ml (número inteiro maior que zero).')
+      return
+    }
+    if (valor > disponivel) {
+      setErro(`A garrafa tem só ${ml(disponivel)}. Informe até esse volume.`)
+      return
+    }
+    if (!motivo.trim()) {
+      setErro('Informe o motivo.')
+      return
+    }
+
+    setEnviando(true)
+    setErro('')
+    try {
+      const resposta = await api.post(
+        `/unidadesBebidas/${garrafa.idUnidadeBebida}/saidas`,
+        { tipo, ml: valor, motivo: motivo.trim() },
+        autenticacao(),
+      )
+      onRegistrada(resposta.data)
+    } catch (falha) {
+      console.error(falha)
+      setErro(mensagemDoErro(falha, 'Não foi possível registrar a saída.'))
+      // 409: o volume ou o status mudou (ex.: venda de dose); atualiza a lista por trás do modal.
+      if (falha.response?.status === 409) onDesatualizada()
+      setEnviando(false)
+    }
+  }
+
+  return (
+    <Modal
+      titulo="Registrar saída"
+      subtitulo={`${garrafa.produto?.nome ?? 'Garrafa'} #${garrafa.idUnidadeBebida} · disponível ${ml(disponivel)}`}
+      onFechar={onFechar}
+    >
+      <form className="ga-form" onSubmit={registrar}>
+        <fieldset className="ga-tipo">
+          <legend>Tipo</legend>
+          <label>
+            <input type="radio" name="tipo-saida" value="AMOSTRA" checked={tipo === 'AMOSTRA'} onChange={() => setTipo('AMOSTRA')} />
+            Amostra
+          </label>
+          <label>
+            <input type="radio" name="tipo-saida" value="PERDA" checked={tipo === 'PERDA'} onChange={() => setTipo('PERDA')} />
+            Perda
+          </label>
+        </fieldset>
+        <label>
+          Quantidade (ml)
+          <input
+            type="number"
+            min="1"
+            max={disponivel}
+            step="1"
+            value={quantidade}
+            onChange={(e) => setQuantidade(e.target.value)}
+            required
+          />
+        </label>
+        <label>
+          Motivo
+          <textarea
+            rows={3}
+            maxLength={255}
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+            placeholder={tipo === 'AMOSTRA' ? 'Ex.: degustação para cliente' : 'Ex.: derramou ao servir'}
+            required
+          />
+          <span className="ga-contador">{motivo.length}/255</span>
+        </label>
+        {erro && <p className="ga-aviso ga-erro" role="alert">{erro}</p>}
+        <div className="ga-form-acoes">
+          <button type="button" className="ga-botao-secundario" onClick={onFechar}>Cancelar</button>
+          <button type="submit" className="ga-botao" disabled={enviando}>
+            {enviando ? 'Registrando…' : 'Registrar'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function ModalMovimentos({ garrafa, onFechar }) {
+  const id = garrafa.idUnidadeBebida
+  const [resultado, setResultado] = useState({ id: null, movimentos: [], erro: null })
+
+  useEffect(() => {
+    let ativo = true
+    api.get(`/unidadesBebidas/${id}/movimentos`, autenticacao())
+      .then((resposta) => {
+        if (ativo) setResultado({ id, movimentos: Array.isArray(resposta.data) ? resposta.data : [], erro: null })
+      })
+      .catch((erro) => {
+        console.error(erro)
+        if (ativo) setResultado({ id, movimentos: [], erro: mensagemDoErro(erro, 'Não foi possível carregar os movimentos.') })
+      })
+    return () => { ativo = false }
+  }, [id])
+
+  const carregando = resultado.id !== id
+  const { movimentos, erro } = resultado
+
+  return (
+    <Modal
+      titulo="Movimentos da garrafa"
+      subtitulo={`${garrafa.produto?.nome ?? 'Garrafa'} #${id} · agora ${ml(garrafa.mlAtual)}`}
+      onFechar={onFechar}
+      largo
+    >
+      {carregando && <p className="ga-info">Carregando…</p>}
+      {!carregando && erro && <p className="ga-aviso ga-erro" role="alert">{erro}</p>}
+      {!carregando && !erro && movimentos.length === 0 && <p className="ga-info">Nenhum movimento registrado.</p>}
+      {!carregando && !erro && movimentos.length > 0 && (
+        <div className="ga-tabela-wrap">
+          <table className="ga-tabela">
+            <thead>
+              <tr>
+                <th>Quando</th>
+                <th>Tipo</th>
+                <th className="ga-num">ml</th>
+                <th className="ga-num">Antes → depois</th>
+                <th>Quem</th>
+                <th>Motivo / venda</th>
+              </tr>
+            </thead>
+            <tbody>
+              {movimentos.map((m) => (
+                <tr key={m.id}>
+                  <td>{dataHora(m.criadoEm)}</td>
+                  <td>{TIPO_MOVIMENTO[m.tipo] ?? m.tipo}</td>
+                  <td className={`ga-num ${Number(m.mlDelta) < 0 ? 'ga-saida' : 'ga-entrada'}`}>
+                    {Number(m.mlDelta) > 0 ? '+' : ''}{Number(m.mlDelta ?? 0).toLocaleString('pt-BR')}
+                  </td>
+                  <td className="ga-num">{ml(m.mlAnterior)} → {ml(m.mlPosterior)}</td>
+                  <td>{m.funcionario ?? '—'}</td>
+                  <td>{m.motivo || (m.idEvento != null ? `Venda nº ${m.idEvento}` : '—')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+export default GarrafasAbertas

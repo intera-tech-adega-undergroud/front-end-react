@@ -27,6 +27,35 @@ function situacaoEstoque(produto) {
   return "ok";
 }
 
+const formatarMl = (valor) => `${Number(valor).toLocaleString("pt-BR")} ml`;
+
+// Item 9: volume aberto por produto (BEBIDA_FRACIONADA). Uma só consulta (GET /unidadesBebidas/status/ABERTO,
+// estoque_ver) somando mlAtual das garrafas ABERTO por produto. O saldo do produto (qtdUnidade) já é o número
+// de garrafas fechadas: o back baixa 1 unidade ao abrir uma garrafa. Retorna null se não puder consultar.
+async function carregarVolumesAbertos() {
+  if (!temPermissao("estoque_ver")) return null;
+  try {
+    const token = localStorage.getItem("tokenAdega");
+    const resposta = await api.get("/unidadesBebidas/status/ABERTO", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!Array.isArray(resposta.data)) return null;
+    const porProduto = {};
+    for (const garrafa of resposta.data) {
+      const id = garrafa.produto?.idProduto;
+      if (id == null) continue;
+      const atual = porProduto[id] ?? { ml: 0, garrafas: 0 };
+      atual.ml += Math.max(0, Number(garrafa.mlAtual ?? 0));
+      atual.garrafas += 1;
+      porProduto[id] = atual;
+    }
+    return porProduto;
+  } catch (error) {
+    console.error("Não foi possível carregar o volume das garrafas abertas.", error);
+    return null;
+  }
+}
+
 function mensagemDoErro(error, padrao) {
   const status = error.response?.status;
   const detalhe = error.response?.data?.message;
@@ -45,6 +74,8 @@ function ProductsPage() {
   const [filtroCategoria, setFiltroCategoria] = useState("");
   const [filtroEstoque, setFiltroEstoque] = useState("");
   const [historicoDe, setHistoricoDe] = useState(null);
+  // { [idProduto]: { ml, garrafas } } ou null (sem estoque_ver ou falha): aí fica só o saldo.
+  const [volumesAbertos, setVolumesAbertos] = useState(null);
 
   const podeCriar = temPermissao("produtos_criar");
   const podeExcluir = temPermissao("produtos_excluir");
@@ -116,6 +147,7 @@ function ProductsPage() {
 
   async function carregarProdutos() {
     const token = localStorage.getItem("tokenAdega");
+    carregarVolumesAbertos().then(setVolumesAbertos);
 
     try {
       const resposta = await api.get("/produtos", {
@@ -642,6 +674,7 @@ function ProductsPage() {
           ) : (
             produtosPaginados.map((item) => {
               const situacao = situacaoEstoque(item);
+              const aberto = volumesAbertos?.[item.idProduto];
               return (
                 <tr key={item.idProduto}>
                   <td>{item.nome}</td>
@@ -653,6 +686,15 @@ function ProductsPage() {
                     >
                       {saldoDe(item)}
                     </span>
+                    {categoriaDe(item) === "BEBIDA_FRACIONADA" && volumesAbertos && (
+                      <span className="saldo-fracionado">
+                        {saldoDe(item) === 1 ? "garrafa fechada" : "garrafas fechadas"}
+                        <br />
+                        {aberto
+                          ? `+ ${formatarMl(aberto.ml)} aberto${aberto.garrafas > 1 ? ` (${aberto.garrafas} garrafas)` : ""}`
+                          : "nenhuma aberta"}
+                      </span>
+                    )}
                   </td>
                   <td className="col-num">{minimoDe(item) ?? "—"}</td>
                   <td className="col-num">R$ {Number(item.custoUnitario || 0).toFixed(2)}</td>

@@ -207,6 +207,16 @@ button:hover {
   color: #fca5a5;
 }
 
+/* Fracionado: garrafas fechadas (saldo) + ml das garrafas abertas */
+.saldo-fracionado {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.75rem;
+  line-height: 1.25;
+  color: #a6adb7;
+  white-space: nowrap;
+}
+
 /* Ações da linha: texto + ícone, sem emoji */
 .acoes-produto {
   display: flex;

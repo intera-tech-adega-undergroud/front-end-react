@@ -321,6 +321,13 @@
   color: #fde68a;
 }
 
+/* Descontos (D-J): informativo, já descontado dos recebimentos */
+.cx-descontos dt,
+.cx-descontos dd {
+  color: #a6adb7;
+  font-size: 0.85em;
+}
+
 .cx-linha-fiado td {
   background: rgba(250, 204, 21, 0.06);
 }

@@ -510,6 +510,9 @@ function ResumoCaixa({ caixa }) {
   const pagamentos = caixa.pagamentos ?? []
   const fiado = pagamentos.filter((pagamento) => pagamento.geraSaldoDevedor)
   const totalFiado = fiado.reduce((soma, pagamento) => soma + Number(pagamento.valorAplicado ?? 0), 0)
+  // D-J: descontos das vendas CONCLUIDAS do caixa. Só aparece quando houve desconto (0/null some).
+  const totalDescontos = Number(caixa.totalDescontos ?? 0)
+  const vendasComDesconto = Number(caixa.quantidadeVendasComDesconto ?? 0)
 
   return (
     <>
@@ -555,6 +558,15 @@ function ResumoCaixa({ caixa }) {
             <div><dt>Eletrônico (fora da gaveta)</dt><dd>{moeda(caixa.recebimentosEletronicos)}</dd></div>
             {fiado.length > 0 && (
               <div className="cx-fiado"><dt>Fiado (a receber, não entra no caixa)</dt><dd>{moeda(totalFiado)}</dd></div>
+            )}
+            {totalDescontos > 0 && (
+              <div className="cx-descontos">
+                <dt>
+                  Descontos concedidos
+                  {vendasComDesconto > 0 && ` (${vendasComDesconto} ${vendasComDesconto === 1 ? 'venda' : 'vendas'})`}
+                </dt>
+                <dd>− {moeda(totalDescontos)}</dd>
+              </div>
             )}
           </dl>
           {pagamentos.length === 0 ? (

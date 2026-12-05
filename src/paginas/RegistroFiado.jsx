@@ -3,6 +3,7 @@ import { User, UserPlus } from "lucide-react";
 import "./RegistroFiado.css";
 import LinhaFiado from "../componentes/LinhaFiado";
 import ModalCobrarFiado from "../componentes/ModalCobrarFiado";
+import ModalExtratoFiado from "../componentes/ModalExtratoFiado";
 import iconMoney from "../assets/iconMoney.svg";
 import api from "../services/api";
 
@@ -24,6 +25,8 @@ function CreditRecordPage() {
   const [carregando, setCarregando] = useState(false);
 
   const [registroSelecionado, setRegistroSelecionado] = useState(null);
+  // Extrato (D-U) com estorno de recebimento (D-W).
+  const [registroExtrato, setRegistroExtrato] = useState(null);
 
   const [paginaAtual, setPaginaAtual] = useState(1);
   const registrosPorPagina = 5;
@@ -61,6 +64,7 @@ function CreditRecordPage() {
   // Pagamento = RECEBIMENTO no caixa (D-T): ver componentes/ModalCobrarFiado.
   const abrirModalCobrar = (item) => setRegistroSelecionado(item);
   const fecharModalCobrar = () => setRegistroSelecionado(null);
+  const fecharExtrato = () => setRegistroExtrato(null);
 
   const salvarCliente = async () => {
     if (salvandoCliente) return;
@@ -304,6 +308,15 @@ function CreditRecordPage() {
           />
         )}
 
+        {registroExtrato && (
+          <ModalExtratoFiado
+            key={registroExtrato.idCliente}
+            registro={registroExtrato}
+            onFechar={fecharExtrato}
+            onAlterado={() => buscarFiados()}
+          />
+        )}
+
         <div className="tabela-container">
           <table>
             <thead>
@@ -312,7 +325,7 @@ function CreditRecordPage() {
                 <th>Valor Total</th>
                 <th>Data Venda</th>
                 <th>Status</th>
-                <th>Cobrar</th>
+                <th>Ações</th>
               </tr>
             </thead>
 
@@ -343,6 +356,7 @@ function CreditRecordPage() {
                     key={item.idCliente || index}
                     {...item}
                     onCobrar={() => abrirModalCobrar(item)}
+                    onExtrato={item.idCliente ? () => setRegistroExtrato(item) : undefined}
                   />
                 ))
               )}

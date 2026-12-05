@@ -391,3 +391,23 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Fiado recebido no caixa (D-V): pagamento de dívida, separado das vendas */
+.cx-fiado-recebido dt,
+.cx-fiado-recebido dd {
+  color: #b7fe56;
+}
+
+.cx-nota-conferencia {
+  margin: 4px 0 0;
+  color: #fde68a;
+  font-size: 0.8em;
+}
+
+.cx-legenda-formas {
+  caption-side: top;
+  text-align: left;
+  color: #a6adb7;
+  font-size: 0.8em;
+  padding: 8px 0 4px;
+}

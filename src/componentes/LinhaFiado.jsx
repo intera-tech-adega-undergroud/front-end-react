@@ -1,7 +1,8 @@
 import StatusBadge from "./StatusBadge";
 import BotaoCobrar from "./BotaoCobrar";
+import "./LinhaFiado.css";
 
-function LinhaFiado({ cliente, valor, data, status, onCobrar }) {
+function LinhaFiado({ cliente, valor, data, status, onCobrar, onExtrato }) {
   const valorFormatado = Number(valor || 0).toLocaleString("pt-BR", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -19,11 +20,14 @@ function LinhaFiado({ cliente, valor, data, status, onCobrar }) {
         <StatusBadge status={estaPago ? "Pago" : status} />
       </td>
       <td>
-        {!estaPago ? (
-          <BotaoCobrar onClick={onCobrar} />
-        ) : (
-          "Pago"
-        )}
+        <div className="linha-fiado-acoes">
+          {!estaPago ? <BotaoCobrar onClick={onCobrar} /> : <span>Pago</span>}
+          {onExtrato && (
+            <button type="button" className="btn-extrato-fiado" onClick={onExtrato}>
+              Extrato
+            </button>
+          )}
+        </div>
       </td>
     </tr>
   );

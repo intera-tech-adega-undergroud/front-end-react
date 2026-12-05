@@ -1,0 +1,23 @@
+/* Ações da linha de fiado: Cobrar + Extrato (D-U) */
+.linha-fiado-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.btn-extrato-fiado {
+  padding: 9px 14px;
+  border: 1px solid #39414b;
+  border-radius: 8px;
+  background: transparent;
+  color: #c5cbd3;
+  font-weight: 600;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.btn-extrato-fiado:hover {
+  border-color: #b7fe56;
+  color: #b7fe56;
+}

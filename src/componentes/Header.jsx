@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import api from '../services/api'
 import { temPermissao } from '../utils/permissoes'
 import { PERMISSOES_REPOSICAO, gravidadeMaisAlta, infoGravidade } from '../utils/gravidade'
+import AcoesReposicao from './AcoesReposicao'
 
 // Notificações do sino: produtos para repor (GET /eventos/dashboard/reposicao, lista inteira).
 // Só consulta com vendas_historico ou estoque_ver. Atualiza ao abrir e a cada 60 s, em segundo
@@ -125,6 +126,8 @@ function Notificacoes() {
               })}
             </ul>
           )}
+
+          <AcoesReposicao itens={lista} compacto />
 
           {temPermissao('produtos_ver') && (
             <Link className="hd-link" to="/produtos" onClick={() => setAberto(false)}>

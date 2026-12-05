@@ -7,6 +7,7 @@ import { temPermissao } from '../utils/permissoes'
 import { GRAVIDADE, infoGravidade } from '../utils/gravidade'
 import { rotuloCaixa, useOpcoesDeCaixa } from '../hooks/useOpcoesDeCaixa'
 import { rotuloCategoria } from '../utils/categorias'
+import AcoesReposicao from '../componentes/AcoesReposicao'
 import './Dashboard.css'
 
 // Dashboard (item 12). Só usa os endpoints novos:
@@ -700,6 +701,7 @@ function Reposicao({ escopoCaixa }) {
               )
             })}
           </ul>
+          <AcoesReposicao itens={itens} />
           <div className="db-repo-acoes">
             {itens.length > REPOSICAO_VISIVEL && (
               <button type="button" className="db-link" onClick={() => setVerTodos((v) => !v)}>

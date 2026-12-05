@@ -1,0 +1,53 @@
+/* Item 20: copiar / compartilhar a lista de reposição */
+.ar-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ar-botao {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border: 1px solid #39414b;
+  border-radius: 8px;
+  background: transparent;
+  color: #c5cbd3;
+  font: inherit;
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ar-botao:hover {
+  border-color: #4ade80;
+  color: #4ade80;
+}
+
+.ar-compacto .ar-botao {
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+.ar-feedback {
+  font-size: 12px;
+}
+
+.ar-feedback:empty {
+  display: none;
+}
+
+.ar-ok {
+  color: #4ade80;
+}
+
+.ar-erro {
+  color: #fca5a5;
+  flex-basis: 100%;
+}
+
+.ar-acoes:not(.ar-compacto) {
+  margin-top: 10px;
+}

@@ -513,6 +513,17 @@ function ResumoCaixa({ caixa }) {
   // D-J: descontos das vendas CONCLUIDAS do caixa. Só aparece quando houve desconto (0/null some).
   const totalDescontos = Number(caixa.totalDescontos ?? 0)
   const vendasComDesconto = Number(caixa.quantidadeVendasComDesconto ?? 0)
+  // D-V (016): recebimentosDinheiro/Eletronicos e pagamentos são SÓ de vendas; o fiado recebido no caixa vem
+  // nestes dois campos (null em caixa sem resumo). O fiado em dinheiro entra uma vez no esperado (pela view).
+  const fiadoDinheiro = Number(caixa.recebimentosFiadoDinheiro ?? 0)
+  const fiadoEletronico = Number(caixa.recebimentosFiadoEletronicos ?? 0)
+  const temFiadoRecebido = fiadoDinheiro > 0 || fiadoEletronico > 0
+  // Conferência: as parcelas da gaveta somam o esperado do back? (só caixa fechado, que traz valorEsperado)
+  const esperadoTela = [caixa.fundoInicial, caixa.recebimentosDinheiro, caixa.recebimentosFiadoDinheiro, caixa.entradasAdicionais]
+    .reduce((soma, valor) => soma + Number(valor ?? 0), 0)
+    - Number(caixa.sangrias ?? 0) - Number(caixa.devolucoesDinheiro ?? 0)
+  const esperadoNaoBate = !aberto && caixa.valorEsperado != null
+    && Math.abs(esperadoTela - Number(caixa.valorEsperado)) >= 0.005
 
   return (
     <>
@@ -526,7 +537,12 @@ function ResumoCaixa({ caixa }) {
           <h3>Dinheiro na gaveta</h3>
           <dl className="cx-conta">
             <div><dt>Fundo inicial</dt><dd>{moeda(caixa.fundoInicial)}</dd></div>
-            <div><dt>+ Recebimentos em dinheiro</dt><dd>{moeda(caixa.recebimentosDinheiro)}</dd></div>
+            <div><dt>+ Vendas em dinheiro</dt><dd>{moeda(caixa.recebimentosDinheiro)}</dd></div>
+            {fiadoDinheiro > 0 && (
+              <div className="cx-fiado-recebido">
+                <dt>+ Fiado recebido em dinheiro</dt><dd>{moeda(caixa.recebimentosFiadoDinheiro)}</dd>
+              </div>
+            )}
             <div><dt>+ Entradas adicionais</dt><dd>{moeda(caixa.entradasAdicionais)}</dd></div>
             <div><dt>− Sangrias</dt><dd>{moeda(caixa.sangrias)}</dd></div>
             <div><dt>− Devoluções em dinheiro</dt><dd>{moeda(caixa.devolucoesDinheiro)}</dd></div>
@@ -549,13 +565,28 @@ function ResumoCaixa({ caixa }) {
               </>
             )}
           </dl>
+          {esperadoNaoBate && (
+            <p className="cx-nota-conferencia" role="note">
+              A soma das linhas dá {moeda(esperadoTela)}; vale o esperado calculado pelo sistema ({moeda(caixa.valorEsperado)}).
+            </p>
+          )}
         </section>
 
         <section>
-          <h3>Recebimentos por forma</h3>
+          <h3>Recebimentos</h3>
           <dl className="cx-conta">
-            <div><dt>Dinheiro (na gaveta)</dt><dd>{moeda(caixa.recebimentosDinheiro)}</dd></div>
-            <div><dt>Eletrônico (fora da gaveta)</dt><dd>{moeda(caixa.recebimentosEletronicos)}</dd></div>
+            <div><dt>Vendas em dinheiro (na gaveta)</dt><dd>{moeda(caixa.recebimentosDinheiro)}</dd></div>
+            <div><dt>Vendas eletrônicas (fora da gaveta)</dt><dd>{moeda(caixa.recebimentosEletronicos)}</dd></div>
+            {temFiadoRecebido && (
+              <>
+                <div className="cx-fiado-recebido">
+                  <dt>Fiado recebido em dinheiro (na gaveta)</dt><dd>{moeda(fiadoDinheiro)}</dd>
+                </div>
+                <div className="cx-fiado-recebido">
+                  <dt>Fiado recebido eletrônico (fora da gaveta)</dt><dd>{moeda(fiadoEletronico)}</dd>
+                </div>
+              </>
+            )}
             {fiado.length > 0 && (
               <div className="cx-fiado"><dt>Fiado (a receber, não entra no caixa)</dt><dd>{moeda(totalFiado)}</dd></div>
             )}
@@ -573,6 +604,7 @@ function ResumoCaixa({ caixa }) {
             <p className="cx-info">Nenhuma venda registrada neste caixa.</p>
           ) : (
             <table className="cx-tabela cx-tabela-formas">
+              <caption className="cx-legenda-formas">Vendas por forma (sem recebimentos de fiado)</caption>
               <thead>
                 <tr>
                   <th>Forma</th>

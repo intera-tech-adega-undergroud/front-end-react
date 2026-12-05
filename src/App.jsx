@@ -15,6 +15,7 @@ import Header from './componentes/Header'
 import VendasPage from './paginas/Vendas'
 import CaixasPage from './paginas/Caixas'
 import HistoricoVendasPage from './paginas/HistoricoVendas'
+import HistoricoEstoquePage from './paginas/HistoricoEstoque'
 import { limparSessao, tokenValido } from './utils/sessao'
 
 function App() {
@@ -76,6 +77,9 @@ function App() {
             </Route>
             <Route element={<PermissionRoute permissao="vendas_historico" />}>
               <Route path="/historico-vendas" element={<HistoricoVendasPage />} />
+            </Route>
+            <Route element={<PermissionRoute permissao="estoque_historico" />}>
+              <Route path="/historico-estoque" element={<HistoricoEstoquePage />} />
             </Route>
             <Route path="/perfil" element={<PerfilPage nomeUsuario="Junior" cargoUsuario="Gerente" avatarSrc={avatarPadrao} />} />
           </Route>

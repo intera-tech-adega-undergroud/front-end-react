@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { FileText, History, Pencil, RotateCcw, Trash2, Upload, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { ArrowLeftRight, FileText, History, Layers, Pencil, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import Buscar from "../componentes/Buscar";
 import iconCaixaEstoque from "../assets/iconCaixaEstoque.png";
 import "../paginas/Produtos.css";
@@ -9,6 +10,7 @@ import api, { textoDoErro, API_TIMEOUT_UPLOAD_MS } from "../services/api";
 import { temPermissao } from "../utils/permissoes";
 import { CATEGORIAS, categoriaDe, rotuloCategoria } from "../utils/categorias";
 import HistoricoPrecoProduto from "../componentes/HistoricoPrecoProduto";
+import ComposicaoCombo from "../componentes/ComposicaoCombo";
 import MiniaturaProduto from "../componentes/MiniaturaProduto";
 import { TAMANHO_MAX_IMAGEM, erroUrlImagem } from "../utils/imagemProduto";
 
@@ -77,6 +79,7 @@ function ProductsPage() {
   const [filtroCategoria, setFiltroCategoria] = useState("");
   const [filtroEstoque, setFiltroEstoque] = useState("");
   const [historicoDe, setHistoricoDe] = useState(null);
+  const [composicaoDe, setComposicaoDe] = useState(null);
   // D-N: o back oculta inativos por padrão; "Mostrar inativos" pede incluirInativos=true.
   const [mostrarInativos, setMostrarInativos] = useState(false);
   // { [idProduto]: { ml, garrafas } } ou null (sem estoque_ver ou falha): aí fica só o saldo.
@@ -86,6 +89,8 @@ function ProductsPage() {
   const podeExcluir = temPermissao("produtos_excluir");
   const podeVerPrecos = temPermissao("produtos_preco");
   const podeDarEntrada = temPermissao("estoque_entrada");
+  const podeVerMovimentos = temPermissao("estoque_historico");
+  const navigate = useNavigate();
 
   // Repor estoque e nota fiscal só oferecem ativos, mesmo com "Mostrar inativos" ligado.
   const produtosAtivos = produtos.filter((p) => !inativo(p));
@@ -150,6 +155,7 @@ function ProductsPage() {
   const [formAdicionarEstoque, setFormAdicionarEstoque] = useState({
     idProduto: "",
     quantidade: "",
+    motivo: "",
   });
 
   async function carregarProdutos(incluirInativos) {
@@ -343,7 +349,11 @@ function ProductsPage() {
         },
       });
 
-      avisar("Produto cadastrado.");
+      avisar(
+        produto.qtdUnidade > 0
+          ? "Produto cadastrado. O saldo inicial foi registrado no histórico de estoque."
+          : "Produto cadastrado."
+      );
       setModalAdicionar(false);
       carregarProdutos(mostrarInativos);
     } catch (error) {
@@ -365,15 +375,20 @@ function ProductsPage() {
 
     const qtdAdicionada = Number(formAdicionarEstoque.quantidade);
 
-    if (qtdAdicionada <= 0) {
-      avisar("A quantidade deve ser maior que zero.", "erro");
+    if (!Number.isInteger(qtdAdicionada) || qtdAdicionada <= 0) {
+      avisar("A quantidade deve ser um número inteiro maior que zero.", "erro");
       return;
     }
+
+    // D-R: a entrada vai para o histórico de estoque (ENTRADA) com o usuário; motivo opcional (≤ 255).
+    const motivoEntrada = formAdicionarEstoque.motivo.trim();
+    const corpoEntrada = { quantidade: qtdAdicionada };
+    if (motivoEntrada) corpoEntrada.motivo = motivoEntrada;
 
     try {
       await api.patch(
         `/produtos/${formAdicionarEstoque.idProduto}/entrada`,
-        { quantidade: formAdicionarEstoque.quantidade },
+        corpoEntrada,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -382,8 +397,8 @@ function ProductsPage() {
       );
 
       setModalAdicionarEstoque(false);
-      avisar("Estoque reposto.");
-      setFormAdicionarEstoque({ idProduto: "", quantidade: "" });
+      avisar("Estoque reposto. A entrada foi registrada no histórico de estoque.");
+      setFormAdicionarEstoque({ idProduto: "", quantidade: "", motivo: "" });
 
       carregarProdutos(mostrarInativos);
 
@@ -399,7 +414,12 @@ function ProductsPage() {
       });
     } catch (error) {
       console.error(error);
-      avisar(mensagemDoErro(error, "Não foi possível repor o estoque."), "erro");
+      avisar(
+        error.response?.status === 403 && !error.response?.data?.message
+          ? "Você não tem permissão para dar entrada no estoque."
+          : mensagemDoErro(error, "Não foi possível repor o estoque."),
+        "erro"
+      );
     }
   }
 
@@ -566,12 +586,15 @@ function ProductsPage() {
       return;
     }
 
+    // Cada item é uma entrada separada (ENTRADA no histórico, motivo "Entrada por nota fiscal").
+    // Se um falhar, os anteriores já entraram: a mensagem diz quantos e qual parou.
+    let lancados = 0;
     try {
       for (const item of itensNotaFiscal) {
         try {
           await api.patch(
             `/produtos/${item.idProduto}/entrada`,
-            { quantidade: item.quantidade },
+            { quantidade: Number(item.quantidade), motivo: "Entrada por nota fiscal" },
             {
               headers: {
                 Authorization: `Bearer ${token}`,
@@ -579,8 +602,12 @@ function ProductsPage() {
             }
           );
         } catch (erro) {
-          throw new Error(`Erro ao atualizar estoque de ${item.nome}`, { cause: erro });
+          throw new Error(
+            `Não foi possível dar entrada em "${item.nome}": ${mensagemDoErro(erro, "erro no servidor")}`,
+            { cause: erro }
+          );
         }
+        lancados += 1;
       }
 
       avisar("Estoque atualizado pela nota fiscal.");
@@ -593,7 +620,11 @@ function ProductsPage() {
       carregarProdutos(mostrarInativos);
     } catch (error) {
       console.error(error);
-      avisar("Não foi possível atualizar o estoque pela nota fiscal.", "erro");
+      avisar(
+        `${error.message}${lancados > 0 ? ` (${lancados} ${lancados === 1 ? "item anterior já entrou" : "itens anteriores já entraram"} no estoque.)` : ""}`,
+        "erro"
+      );
+      if (lancados > 0) carregarProdutos(mostrarInativos);
     }
 
   }
@@ -782,6 +813,20 @@ function ProductsPage() {
                           <History size={14} aria-hidden="true" /> Histórico de preços
                         </button>
                       )}
+                      {podeVerMovimentos && (
+                        <button
+                          type="button"
+                          className="btn-acao"
+                          onClick={() => navigate(`/historico-estoque?idProduto=${item.idProduto}`)}
+                        >
+                          <ArrowLeftRight size={14} aria-hidden="true" /> Movimentações
+                        </button>
+                      )}
+                      {categoriaDe(item) === "COMBO" && (
+                        <button type="button" className="btn-acao" onClick={() => setComposicaoDe(item)}>
+                          <Layers size={14} aria-hidden="true" /> Composição
+                        </button>
+                      )}
                       {podeCriar && inativo(item) && (
                         <button type="button" className="btn-acao btn-acao-reativar" onClick={() => reativar(item)}>
                           <RotateCcw size={14} aria-hidden="true" /> Reativar
@@ -792,7 +837,9 @@ function ProductsPage() {
                           <Trash2 size={14} aria-hidden="true" /> Excluir
                         </button>
                       )}
-                      {!podeCriar && !podeVerPrecos && !podeExcluir && <span className="acoes-vazio">—</span>}
+                      {!podeCriar && !podeVerPrecos && !podeExcluir && !podeVerMovimentos && categoriaDe(item) !== "COMBO" && (
+                        <span className="acoes-vazio">—</span>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -836,6 +883,14 @@ function ProductsPage() {
         </div>
       )}
 
+      {composicaoDe && (
+        <ComposicaoCombo
+          combo={composicaoDe}
+          produtos={produtos}
+          podeEditar={podeCriar}
+          onFechar={() => setComposicaoDe(null)}
+        />
+      )}
       {historicoDe && (
         <HistoricoPrecoProduto produto={historicoDe} onFechar={() => setHistoricoDe(null)} />
       )}
@@ -1399,11 +1454,27 @@ function ProductsPage() {
                 
               </div>
 
+              <div className="form-group">
+                <label>Motivo (opcional)</label>
+                <input
+                  placeholder="Ex.: compra do fornecedor X"
+                  maxLength={255}
+                  value={formAdicionarEstoque.motivo}
+                  onChange={(e) =>
+                    setFormAdicionarEstoque({
+                      ...formAdicionarEstoque,
+                      motivo: e.target.value,
+                    })
+                  }
+                />
+                <small className="campo-dica">{formAdicionarEstoque.motivo.length}/255 · vai para o histórico de estoque</small>
+              </div>
+
               <div className="modal-botoes">
                 <button className="btn-cancelar"
                   onClick={() => {
                     setModalAdicionarEstoque(false);
-                    setFormAdicionarEstoque({ idProduto: "", quantidade: "" });
+                    setFormAdicionarEstoque({ idProduto: "", quantidade: "", motivo: "" });
                   }}
                 >
                   Cancelar

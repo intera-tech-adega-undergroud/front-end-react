@@ -1,0 +1,66 @@
+/* Histórico de estoque: reaproveita o visual do histórico de vendas (hv-*). */
+.hv-filtros .he-select-produto {
+  width: 240px;
+}
+
+.he-tabela td {
+  vertical-align: top;
+}
+
+.he-data {
+  white-space: nowrap;
+}
+
+.he-codigo {
+  margin-left: 6px;
+  color: #8b929c;
+  font-size: 12px;
+}
+
+.he-tipo {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #c5cbd3;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.he-tipo-entrada,
+.he-tipo-cancelamento,
+.he-tipo-devolucao {
+  background: rgba(74, 222, 128, 0.12);
+  color: #86efac;
+}
+
+.he-tipo-perda {
+  background: rgba(248, 113, 113, 0.14);
+  color: #fca5a5;
+}
+
+.he-tipo-amostra,
+.he-tipo-ajuste {
+  background: rgba(250, 204, 21, 0.12);
+  color: #fde68a;
+}
+
+.he-delta {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.he-positivo {
+  color: #86efac;
+}
+
+.he-negativo {
+  color: #fca5a5;
+}
+
+.he-motivo {
+  max-width: 260px;
+  color: #c5cbd3;
+  overflow-wrap: anywhere;
+}

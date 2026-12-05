@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { History, LogOut } from 'lucide-react'
+import { ClipboardList, History, LogOut } from 'lucide-react'
 import iconProduto from "../assets/iconProdutos.svg";
 import iconPerdas from "../assets/iconPerdas.svg"
 import iconDashboard from "../assets/iconDashboard.svg";
@@ -98,6 +98,18 @@ function SystemLayout({ onLogout, nomeUsuario, cargoUsuario, avatarUsuario }) {
               <History size={20} aria-hidden="true" />
             </span>
               Histórico de vendas
+          </NavLink>
+          )}
+
+          {temPermissao('estoque_historico') && (
+          <NavLink 
+            className={({ isActive }) => isActive ? 'link active' : 'link'} 
+            to="/historico-estoque"
+          >
+            <span className="nav-icon">
+              <ClipboardList size={20} aria-hidden="true" />
+            </span>
+              Histórico de estoque
           </NavLink>
           )}
 

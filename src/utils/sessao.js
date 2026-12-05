@@ -8,6 +8,7 @@ const CHAVES_SESSAO = [
 
 export function limparSessao() {
   CHAVES_SESSAO.forEach((chave) => localStorage.removeItem(chave));
+  sessionStorage.removeItem('pdvCarrinho'); // carrinho do PDV (Vendas.jsx) não passa para outra sessão
 }
 
 // Confere só o prazo (claim "exp") do JWT guardado. Quem decide se o token vale

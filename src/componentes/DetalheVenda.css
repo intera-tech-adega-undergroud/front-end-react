@@ -119,6 +119,11 @@
   text-align: center !important;
 }
 
+.dv-desconto-por dd {
+  color: #c5cbd3;
+  font-size: 13px;
+}
+
 .dv-totais {
   display: flex;
   flex-direction: column;

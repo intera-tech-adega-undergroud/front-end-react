@@ -214,6 +214,13 @@
   font-size: 11px;
 }
 
+.hv-desconto {
+  display: block;
+  margin-top: 2px;
+  color: #a6adb7;
+  font-size: 11px;
+}
+
 .hv-vazio {
   color: #a6adb7;
   text-align: center !important;

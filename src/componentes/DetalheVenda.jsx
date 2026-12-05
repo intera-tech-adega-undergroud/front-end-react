@@ -207,6 +207,12 @@ function ConteudoVenda({ venda }) {
             <dd>− {moeda(venda.descontoValor)}</dd>
           </div>
         )}
+        {temDesconto && (
+          <div className="dv-desconto-por">
+            <dt>Desconto concedido por</dt>
+            <dd>{venda.funcionarioDesconto ?? '—'}</dd>
+          </div>
+        )}
         <div className="dv-total"><dt>Total</dt><dd>{moeda(venda.total)}</dd></div>
       </dl>
 

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Plus, ShoppingCart, Trash2, User } from "lucide-react";
-import Buscar from "../componentes/Buscar";
+import "../componentes/Buscar.css";
 import iconMoney from "../assets/iconMoney.svg";
 import "./Vendas.css";
 import api, { textoDoErro } from "../services/api";
@@ -15,6 +15,38 @@ const autenticacao = () => ({
 const horaDeAbertura = (iso) =>
   new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
 
+// Carrinho guardado na aba (sessionStorage): sobrevive à navegação; limpo ao finalizar e ao sair
+// (limparSessao).
+const CHAVE_CARRINHO = "pdvCarrinho"
+
+function carrinhoSalvo() {
+  try {
+    const salvo = JSON.parse(sessionStorage.getItem(CHAVE_CARRINHO) ?? "[]")
+    return Array.isArray(salvo) ? salvo : []
+  } catch {
+    return []
+  }
+}
+
+// Busca sem diferenciar maiúsculas nem acentos.
+const normalizar = (texto) =>
+  String(texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim()
+
+const categoriaDe = (produto) => produto.categoria?.categoria ?? ""
+
+// BEBIDA_FRACIONADA -> "Bebida fracionada"
+const rotuloCategoria = (codigo) => {
+  const texto = String(codigo).replace(/_/g, " ").toLowerCase()
+  return texto.charAt(0).toUpperCase() + texto.slice(1)
+}
+
+const ORDENACOES = {
+  NOME_ASC: { rotulo: "Nome (A–Z)", comparar: (a, b) => a.nome.localeCompare(b.nome, "pt-BR") },
+  NOME_DESC: { rotulo: "Nome (Z–A)", comparar: (a, b) => b.nome.localeCompare(a.nome, "pt-BR") },
+  PRECO_ASC: { rotulo: "Menor preço", comparar: (a, b) => Number(a.preco) - Number(b.preco) },
+  PRECO_DESC: { rotulo: "Maior preço", comparar: (a, b) => Number(b.preco) - Number(a.preco) },
+}
+
 const CODIGO_FORMA_PAGAMENTO = {
   "PIX": "PIX",
   "Cartão de Crédito": "CREDITO",
@@ -25,8 +57,10 @@ const CODIGO_FORMA_PAGAMENTO = {
 
 function VendasPage() {
   const [produtosBanco, setProdutosBanco] = useState([])
-  const [resultadosBusca, setResultadosBusca] = useState([]);
-  const [carrinho, setCarrinho] = useState([]);
+  const [textoBusca, setTextoBusca] = useState("");
+  const [categoriaFiltro, setCategoriaFiltro] = useState("");
+  const [ordenacao, setOrdenacao] = useState("NOME_ASC");
+  const [carrinho, setCarrinho] = useState(carrinhoSalvo);
   const [formaPagamento, setFormaPagamento] = useState("PIX");
   const [divisaoAtiva, setDivisaoAtiva] = useState(false);
   const [pagamentosDivididos, setPagamentosDivididos] = useState([]);
@@ -148,22 +182,36 @@ function VendasPage() {
     return () => { ativo = false }
   }, [podeEscolherResponsavel])
 
+  // --- CARRINHO PRESERVADO NA ABA ---
+  useEffect(() => {
+    if (carrinho.length > 0) sessionStorage.setItem(CHAVE_CARRINHO, JSON.stringify(carrinho))
+    else sessionStorage.removeItem(CHAVE_CARRINHO)
+  }, [carrinho])
+
   function escolherCaixa(valor) {
     setCaixaSelecionado(valor)
     localStorage.setItem("caixaPdv", valor)
   }
 
   // --- BUSCAR PRODUTOS ---
-  function buscar(texto) {
-    if (!texto) {
-      setResultadosBusca([]);
-      return;
-    }
-    const filtrados = produtosBanco.filter((p) =>
-      p.nome.toLowerCase().includes(texto.toLowerCase())
-    );
-    setResultadosBusca(filtrados);
-  }
+  // Por nome ou pelo código (idProduto; aceita "#12"). Código exato vem primeiro.
+  // A lista aparece com texto na busca ou com uma categoria escolhida.
+  const categorias = [...new Set(produtosBanco.map(categoriaDe).filter(Boolean))]
+    .sort((a, b) => rotuloCategoria(a).localeCompare(rotuloCategoria(b), "pt-BR"))
+  const termo = normalizar(textoBusca)
+  const codigoBuscado = /^#?\d+$/.test(termo) ? Number(termo.replace("#", "")) : null
+  const buscaAtiva = termo !== "" || categoriaFiltro !== ""
+  const resultadosBusca = buscaAtiva
+    ? produtosBanco
+      .filter((p) => !categoriaFiltro || categoriaDe(p) === categoriaFiltro)
+      .filter((p) => !termo || p.idProduto === codigoBuscado || normalizar(p.nome).includes(termo))
+      .sort((a, b) => {
+        const exatoA = a.idProduto === codigoBuscado
+        const exatoB = b.idProduto === codigoBuscado
+        if (exatoA !== exatoB) return exatoA ? -1 : 1
+        return ORDENACOES[ordenacao].comparar(a, b)
+      })
+    : []
 
   // --- ADICIONAR AO CARRINHO ---
   function adicionarAoCarrinho(produto) {
@@ -389,8 +437,9 @@ function VendasPage() {
       console.log(venda)
 
       setCarrinho([])
+      sessionStorage.removeItem(CHAVE_CARRINHO)
 
-      setResultadosBusca([])
+      setTextoBusca("")
       setDesconto("")
       setValorRecebido("")
       setDivisaoAtiva(false)
@@ -499,13 +548,50 @@ function VendasPage() {
               <ShoppingCart size={20} aria-hidden="true" />
             </div>
             <div className="top-bar">
-              <Buscar placeholder="Buscar por nome ou código..." onSearch={buscar} />
+              <input
+                type="search"
+                className="buscar-input"
+                value={textoBusca}
+                onChange={(event) => setTextoBusca(event.target.value)}
+                placeholder="Buscar por nome ou código (ex.: 12)..."
+                aria-label="Buscar produto por nome ou código"
+              />
             </div>
+
+            <div className="busca-filtros">
+              <label>
+                <span>Categoria</span>
+                <select value={categoriaFiltro} onChange={(event) => setCategoriaFiltro(event.target.value)}>
+                  <option value="">Todas as categorias</option>
+                  {categorias.map((categoria) => (
+                    <option key={categoria} value={categoria}>{rotuloCategoria(categoria)}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Ordenar por</span>
+                <select value={ordenacao} onChange={(event) => setOrdenacao(event.target.value)}>
+                  {Object.entries(ORDENACOES).map(([codigo, { rotulo }]) => (
+                    <option key={codigo} value={codigo}>{rotulo}</option>
+                  ))}
+                </select>
+              </label>
+              {buscaAtiva && (
+                <span className="busca-contagem" role="status">
+                  {resultadosBusca.length} {resultadosBusca.length === 1 ? "produto" : "produtos"}
+                </span>
+              )}
+            </div>
+
+            {buscaAtiva && resultadosBusca.length === 0 && (
+              <p className="busca-vazia">Nenhum produto encontrado.</p>
+            )}
 
             {resultadosBusca.length > 0 && (
               <table className="tabela-busca">
                 <thead>
                   <tr>
+                    <th>Cód.</th>
                     <th>Produto</th>
                     <th>Estoque</th>
                     <th>Preço</th>
@@ -515,6 +601,7 @@ function VendasPage() {
                 <tbody>
                   {resultadosBusca.map(produto => (
                     <tr key={produto.idProduto}>
+                      <td className="busca-codigo">{produto.idProduto}</td>
                       <td>{produto.nome}</td>
                       <td>{produto.qtdUnidade}</td>
                       <td>R$ {produto.preco.toFixed(2)}</td>
@@ -579,224 +666,229 @@ function VendasPage() {
         </section>
 
         <aside className="resumo-financeiro">
-          <h2>Resumo da venda</h2>
-          <div className="financeiro-linha">
-            <span>Subtotal</span>
-            <strong>R$ {totalCarrinho.toFixed(2)}</strong>
-          </div>
-
-          {podeDarDesconto && (
-            <div className="bloco-desconto">
-              <div className="campo-desconto">
-                <label htmlFor="valor-desconto">Desconto</label>
-                <div className="desconto-controles">
-                  <div className="desconto-tipo" role="group" aria-label="Tipo de desconto">
-                    <button
-                      type="button"
-                      className={descontoTipo === "VALOR" ? "ativo" : ""}
-                      aria-pressed={descontoTipo === "VALOR"}
-                      onClick={() => setDescontoTipo("VALOR")}
-                    >
-                      R$
-                    </button>
-                    <button
-                      type="button"
-                      className={descontoTipo === "PERCENTUAL" ? "ativo" : ""}
-                      aria-pressed={descontoTipo === "PERCENTUAL"}
-                      onClick={() => setDescontoTipo("PERCENTUAL")}
-                    >
-                      %
-                    </button>
-                  </div>
-                  <input
-                    id="valor-desconto"
-                    type="number"
-                    min="0"
-                    max={descontoTipo === "PERCENTUAL" ? 100 : undefined}
-                    step="0.01"
-                    value={desconto}
-                    onChange={(event) => setDesconto(event.target.value)}
-                    placeholder={descontoTipo === "PERCENTUAL" ? "0" : "0,00"}
-                    aria-invalid={Boolean(erroDesconto)}
-                    aria-describedby={erroDesconto ? "erro-desconto" : undefined}
-                  />
-                </div>
-              </div>
-              {erroDesconto ? (
-                <p id="erro-desconto" className="erro-desconto" role="alert">{erroDesconto}</p>
-              ) : descontoTipo === "PERCENTUAL" && descontoAplicado > 0 && (
-                <p className="desconto-equivalente">− R$ {descontoAplicado.toFixed(2)}</p>
-              )}
+          <div className="resumo-conteudo">
+            <h2>Resumo da venda</h2>
+            <div className="financeiro-linha">
+              <span>Subtotal</span>
+              <strong>R$ {totalCarrinho.toFixed(2)}</strong>
             </div>
-          )}
 
-          <div className="financeiro-linha total-final">
-            <span>Total</span>
-            <strong>{erroDesconto ? "—" : `R$ ${totalComDesconto.toFixed(2)}`}</strong>
-          </div>
-
-          <div className="pagamento-form">
-            {!divisaoAtiva ? (
-              <>
-                <label htmlFor="forma-pagamento">Forma de pagamento</label>
-                <select
-                  id="forma-pagamento"
-                  value={formaPagamento}
-                  onChange={(e) => setFormaPagamento(e.target.value)}
-                  className="select-pagamento"
-                >
-                  <option value="PIX">PIX</option>
-                  <option value="Cartão de Crédito">Cartão de Crédito</option>
-                  <option value="Cartão de Débito">Cartão de Débito</option>
-                  <option value="Dinheiro">Dinheiro</option>
-                  <option value="Fiado">Fiado (Registrar pendência)</option>
-                </select>
-
-                {formaPagamento === "Dinheiro" && (
-                  <>
-                    <label htmlFor="valor-recebido">Valor recebido</label>
+            {podeDarDesconto && (
+              <div className="bloco-desconto">
+                <div className="campo-desconto">
+                  <label htmlFor="valor-desconto">Desconto</label>
+                  <div className="desconto-controles">
+                    <div className="desconto-tipo" role="group" aria-label="Tipo de desconto">
+                      <button
+                        type="button"
+                        className={descontoTipo === "VALOR" ? "ativo" : ""}
+                        aria-pressed={descontoTipo === "VALOR"}
+                        onClick={() => setDescontoTipo("VALOR")}
+                      >
+                        R$
+                      </button>
+                      <button
+                        type="button"
+                        className={descontoTipo === "PERCENTUAL" ? "ativo" : ""}
+                        aria-pressed={descontoTipo === "PERCENTUAL"}
+                        onClick={() => setDescontoTipo("PERCENTUAL")}
+                      >
+                        %
+                      </button>
+                    </div>
                     <input
-                      id="valor-recebido"
-                      className="input-recebido"
+                      id="valor-desconto"
                       type="number"
                       min="0"
+                      max={descontoTipo === "PERCENTUAL" ? 100 : undefined}
                       step="0.01"
-                      value={valorRecebido}
-                      onChange={(event) => setValorRecebido(event.target.value)}
-                      placeholder="0,00"
+                      value={desconto}
+                      onChange={(event) => setDesconto(event.target.value)}
+                      placeholder={descontoTipo === "PERCENTUAL" ? "0" : "0,00"}
+                      aria-invalid={Boolean(erroDesconto)}
+                      aria-describedby={erroDesconto ? "erro-desconto" : undefined}
                     />
-                    <div className="financeiro-linha troco-display">
-                      <span>Troco</span>
-                      <strong>R$ {troco.toFixed(2)}</strong>
-                    </div>
-                  </>
-                )}
-
-                {formaPagamento === "Fiado" && (
-                  <>
-                    <label className="cliente-fiado-label" htmlFor="cliente-fiado">
-                      <User size={16} aria-hidden="true" />
-                      Cliente
-                    </label>
-                    <select
-                      id="cliente-fiado"
-                      className="select-pagamento"
-                      value={clienteSelecionado}
-                      onChange={(e) => setClienteSelecionado(e.target.value)}
-                    >
-                      <option value="">Selecione</option>
-                      {clientes.map((cliente) => (
-                        <option key={cliente.idCliente} value={cliente.idCliente}>
-                          {cliente.nome}
-                        </option>
-                      ))}
-                    </select>
-                  </>
-                )}
-
-                <button
-                  type="button"
-                  className="btn-dividir-pagamento"
-                  onClick={iniciarDivisaoPagamento}
-                >
-                  <Plus size={16} aria-hidden="true" />
-                  Dividir pagamento
-                </button>
-              </>
-            ) : (
-              <div className="pagamentos-divididos">
-                <div className="pagamentos-divididos-cabecalho">
-                  <span>Formas de pagamento</span>
-                  <button
-                    type="button"
-                    className="btn-pagamento-unico"
-                    onClick={() => setDivisaoAtiva(false)}
-                  >
-                    Pagamento único
-                  </button>
+                  </div>
                 </div>
+                {erroDesconto ? (
+                  <p id="erro-desconto" className="erro-desconto" role="alert">{erroDesconto}</p>
+                ) : descontoTipo === "PERCENTUAL" && descontoAplicado > 0 && (
+                  <p className="desconto-equivalente">− R$ {descontoAplicado.toFixed(2)}</p>
+                )}
+              </div>
+            )}
 
-                {pagamentosDivididos.map((pagamento, index) => (
-                  <div className="pagamento-dividido-linha" key={pagamento.id}>
-                    <label className="pagamento-dividido-forma">
-                      <span>Forma {index + 1}</span>
-                      <select
-                        className="select-pagamento"
-                        value={pagamento.formaPagamento}
-                        onChange={(event) =>
-                          atualizarPagamentoDividido(
-                            pagamento.id,
-                            "formaPagamento",
-                            event.target.value
-                          )
-                        }
-                      >
-                        <option value="PIX">PIX</option>
-                        <option value="Cartão de Crédito">Crédito</option>
-                        <option value="Cartão de Débito">Débito</option>
-                        <option value="Dinheiro">Dinheiro</option>
-                      </select>
-                    </label>
+            <div className="pagamento-form">
+              {!divisaoAtiva ? (
+                <>
+                  <label htmlFor="forma-pagamento">Forma de pagamento</label>
+                  <select
+                    id="forma-pagamento"
+                    value={formaPagamento}
+                    onChange={(e) => setFormaPagamento(e.target.value)}
+                    className="select-pagamento"
+                  >
+                    <option value="PIX">PIX</option>
+                    <option value="Cartão de Crédito">Cartão de Crédito</option>
+                    <option value="Cartão de Débito">Cartão de Débito</option>
+                    <option value="Dinheiro">Dinheiro</option>
+                    <option value="Fiado">Fiado (Registrar pendência)</option>
+                  </select>
 
-                    <label className="pagamento-dividido-valor">
-                      <span>Valor</span>
+                  {formaPagamento === "Dinheiro" && (
+                    <>
+                      <label htmlFor="valor-recebido">Valor recebido</label>
                       <input
+                        id="valor-recebido"
+                        className="input-recebido"
                         type="number"
                         min="0"
                         step="0.01"
-                        value={pagamento.valor}
-                        onChange={(event) =>
-                          atualizarPagamentoDividido(
-                            pagamento.id,
-                            "valor",
-                            event.target.value
-                          )
-                        }
+                        value={valorRecebido}
+                        onChange={(event) => setValorRecebido(event.target.value)}
                         placeholder="0,00"
                       />
-                    </label>
+                      <div className="financeiro-linha troco-display">
+                        <span>Troco</span>
+                        <strong>R$ {troco.toFixed(2)}</strong>
+                      </div>
+                    </>
+                  )}
 
+                  {formaPagamento === "Fiado" && (
+                    <>
+                      <label className="cliente-fiado-label" htmlFor="cliente-fiado">
+                        <User size={16} aria-hidden="true" />
+                        Cliente
+                      </label>
+                      <select
+                        id="cliente-fiado"
+                        className="select-pagamento"
+                        value={clienteSelecionado}
+                        onChange={(e) => setClienteSelecionado(e.target.value)}
+                      >
+                        <option value="">Selecione</option>
+                        {clientes.map((cliente) => (
+                          <option key={cliente.idCliente} value={cliente.idCliente}>
+                            {cliente.nome}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    className="btn-dividir-pagamento"
+                    onClick={iniciarDivisaoPagamento}
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    Dividir pagamento
+                  </button>
+                </>
+              ) : (
+                <div className="pagamentos-divididos">
+                  <div className="pagamentos-divididos-cabecalho">
+                    <span>Formas de pagamento</span>
                     <button
                       type="button"
-                      className="btn-remover-pagamento"
-                      aria-label={`Remover forma ${index + 1}`}
-                      disabled={pagamentosDivididos.length === 1}
-                      onClick={() =>
-                        setPagamentosDivididos((pagamentos) =>
-                          pagamentos.filter((item) => item.id !== pagamento.id)
-                        )
-                      }
+                      className="btn-pagamento-unico"
+                      onClick={() => setDivisaoAtiva(false)}
                     >
-                      <Trash2 size={16} aria-hidden="true" />
+                      Pagamento único
                     </button>
                   </div>
-                ))}
 
-                <button
-                  type="button"
-                  className="btn-adicionar-pagamento"
-                  onClick={adicionarPagamentoDividido}
-                  disabled={pagamentosDivididos.length >= 2}
-                >
-                  <Plus size={16} aria-hidden="true" />
-                  Adicionar forma
-                </button>
+                  {pagamentosDivididos.map((pagamento, index) => (
+                    <div className="pagamento-dividido-linha" key={pagamento.id}>
+                      <label className="pagamento-dividido-forma">
+                        <span>Forma {index + 1}</span>
+                        <select
+                          className="select-pagamento"
+                          value={pagamento.formaPagamento}
+                          onChange={(event) =>
+                            atualizarPagamentoDividido(
+                              pagamento.id,
+                              "formaPagamento",
+                              event.target.value
+                            )
+                          }
+                        >
+                          <option value="PIX">PIX</option>
+                          <option value="Cartão de Crédito">Crédito</option>
+                          <option value="Cartão de Débito">Débito</option>
+                          <option value="Dinheiro">Dinheiro</option>
+                        </select>
+                      </label>
 
-                <div className="financeiro-linha divisao-restante">
-                  <span>{restantePagamentoDividido > 0 ? "Falta" : "Excedente"}</span>
-                  <strong>
-                    R$ {Math.abs(restantePagamentoDividido).toFixed(2)}
-                  </strong>
+                      <label className="pagamento-dividido-valor">
+                        <span>Valor</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={pagamento.valor}
+                          onChange={(event) =>
+                            atualizarPagamentoDividido(
+                              pagamento.id,
+                              "valor",
+                              event.target.value
+                            )
+                          }
+                          placeholder="0,00"
+                        />
+                      </label>
+
+                      <button
+                        type="button"
+                        className="btn-remover-pagamento"
+                        aria-label={`Remover forma ${index + 1}`}
+                        disabled={pagamentosDivididos.length === 1}
+                        onClick={() =>
+                          setPagamentosDivididos((pagamentos) =>
+                            pagamentos.filter((item) => item.id !== pagamento.id)
+                          )
+                        }
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+
+                  <button
+                    type="button"
+                    className="btn-adicionar-pagamento"
+                    onClick={adicionarPagamentoDividido}
+                    disabled={pagamentosDivididos.length >= 2}
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    Adicionar forma
+                  </button>
+
+                  <div className="financeiro-linha divisao-restante">
+                    <span>{restantePagamentoDividido > 0 ? "Falta" : "Excedente"}</span>
+                    <strong>
+                      R$ {Math.abs(restantePagamentoDividido).toFixed(2)}
+                    </strong>
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
+
           </div>
 
-          <button className="btn-finalizar" onClick={finalizarVenda} disabled={!caixaEfetivo || Boolean(erroDesconto)}>
-            <img src={iconMoney} alt="" />
-            Finalizar Venda
-          </button>
-          {mensagem && <div className="mensagem-pdv">{mensagem}</div>}
+          {/* Rodapé fixo do painel: total e Finalizar sempre visíveis */}
+          <div className="resumo-rodape">
+            <div className="financeiro-linha total-final">
+              <span>Total</span>
+              <strong>{erroDesconto ? "—" : `R$ ${totalComDesconto.toFixed(2)}`}</strong>
+            </div>
+            <button className="btn-finalizar" onClick={finalizarVenda} disabled={!caixaEfetivo || Boolean(erroDesconto)}>
+              <img src={iconMoney} alt="" />
+              Finalizar Venda
+            </button>
+            {mensagem && <div className="mensagem-pdv" role="status">{mensagem}</div>}
+          </div>
         </aside>
       </div>
     </div>

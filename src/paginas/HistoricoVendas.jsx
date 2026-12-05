@@ -308,6 +308,9 @@ function HistoricoVendas() {
                   <td className="hv-num">
                     <span className={cancelada ? 'hv-riscado' : ''}>{moeda(venda.total)}</span>
                     {venda.valoresEstimados && <span className="hv-etiqueta" title="Valores estimados na migração">estimado</span>}
+                    {Number(venda.descontoValor ?? 0) > 0 && (
+                      <span className="hv-desconto">desc. − {moeda(venda.descontoValor)}</span>
+                    )}
                   </td>
                   <td>
                     <span className={`hv-status ${cancelada ? 'hv-status-cancelada' : 'hv-status-concluida'}`}>

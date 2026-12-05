@@ -85,8 +85,31 @@
   overflow: hidden;
 }
 
+/* Painel de pagamento: o conteúdo rola; total e Finalizar ficam fixos no rodapé */
 .resumo-financeiro {
+  max-height: calc(100vh - 92px);
+  overflow: hidden;
+}
+
+.resumo-conteudo {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
   overflow-y: auto;
+}
+
+.resumo-rodape {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.resumo-rodape .total-final {
+  padding: 12px 0 0;
+  border-bottom: 0;
 }
 
 .produtos-venda-section h2,
@@ -147,6 +170,55 @@
 
 .busca-produtos .buscar-input::placeholder {
   color: #9ca3af;
+}
+
+.busca-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 12px;
+}
+
+.busca-filtros label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #c5cbd3;
+  font-size: 12px;
+}
+
+.busca-filtros select {
+  min-width: 170px;
+  padding: 8px 10px;
+  border: 1px solid #39414b;
+  border-radius: 8px;
+  outline: none;
+  background: #303740;
+  color: #ffffff;
+  font: inherit;
+  font-size: 13px;
+  color-scheme: dark;
+}
+
+.busca-filtros select:focus {
+  border-color: #4ade80;
+}
+
+.busca-contagem {
+  margin-left: auto;
+  color: #a6adb7;
+  font-size: 13px;
+}
+
+.busca-vazia {
+  margin: 0;
+  color: #a6adb7;
+  font-size: 14px;
+}
+
+.tabela-busca .busca-codigo {
+  color: #a6adb7;
+  font-variant-numeric: tabular-nums;
 }
 
 .carrinho-items table,
@@ -668,6 +740,20 @@ td {
 @media (max-width: 900px) {
   .resumo-financeiro {
     position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .resumo-conteudo {
+    overflow: visible;
+  }
+
+  /* Em tela estreita o painel não tem altura própria: o rodapé gruda no fim da janela */
+  .resumo-rodape {
+    position: sticky;
+    bottom: 0;
+    padding-bottom: 8px;
+    background: #191d23;
   }
 }
 

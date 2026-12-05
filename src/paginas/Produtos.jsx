@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { FileText, History, Pencil, Trash2, Upload, X } from "lucide-react";
+import { FileText, History, Pencil, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import Buscar from "../componentes/Buscar";
 import iconCaixaEstoque from "../assets/iconCaixaEstoque.png";
 import "../paginas/Produtos.css";
@@ -9,6 +9,8 @@ import api, { textoDoErro, API_TIMEOUT_UPLOAD_MS } from "../services/api";
 import { temPermissao } from "../utils/permissoes";
 import { CATEGORIAS, categoriaDe, rotuloCategoria } from "../utils/categorias";
 import HistoricoPrecoProduto from "../componentes/HistoricoPrecoProduto";
+import MiniaturaProduto from "../componentes/MiniaturaProduto";
+import { TAMANHO_MAX_IMAGEM, erroUrlImagem } from "../utils/imagemProduto";
 
 // Filtros de estoque da tabela. "No mínimo ou abaixo" segue a reposição do back (saldo <= mínimo).
 const FILTROS_ESTOQUE = {
@@ -17,6 +19,7 @@ const FILTROS_ESTOQUE = {
   SEM_ESTOQUE: "Sem estoque",
 };
 
+const inativo = (produto) => produto.ativo === false;
 const saldoDe = (produto) => Number(produto.qtdUnidade ?? 0);
 const minimoDe = (produto) => (produto.qtdMinimo == null ? null : Number(produto.qtdMinimo));
 
@@ -74,6 +77,8 @@ function ProductsPage() {
   const [filtroCategoria, setFiltroCategoria] = useState("");
   const [filtroEstoque, setFiltroEstoque] = useState("");
   const [historicoDe, setHistoricoDe] = useState(null);
+  // D-N: o back oculta inativos por padrão; "Mostrar inativos" pede incluirInativos=true.
+  const [mostrarInativos, setMostrarInativos] = useState(false);
   // { [idProduto]: { ml, garrafas } } ou null (sem estoque_ver ou falha): aí fica só o saldo.
   const [volumesAbertos, setVolumesAbertos] = useState(null);
 
@@ -82,8 +87,8 @@ function ProductsPage() {
   const podeVerPrecos = temPermissao("produtos_preco");
   const podeDarEntrada = temPermissao("estoque_entrada");
 
-  // Exclusão lógica: inativos (ativo=false) saem das listas até a decisão D-N no back.
-  const produtosAtivos = produtos.filter((p) => p.ativo !== false);
+  // Repor estoque e nota fiscal só oferecem ativos, mesmo com "Mostrar inativos" ligado.
+  const produtosAtivos = produtos.filter((p) => !inativo(p));
 
   // Mensagens padronizadas: sucesso (verde), erro (vermelho), info (cinza). Somem sozinhas,
   // menos "info" (ex.: lendo a nota), que é trocada pela mensagem seguinte.
@@ -127,6 +132,7 @@ function ProductsPage() {
     qtdMinima: "",
     qtdUnidade: "",
     categoria: "",
+    imagem: "",
     idProduto: "",
   });
 
@@ -138,6 +144,7 @@ function ProductsPage() {
     qtdMinima: "",
     qtdUnidade: "",
     categoria: "",
+    imagem: "",
   });
 
   const [formAdicionarEstoque, setFormAdicionarEstoque] = useState({
@@ -145,7 +152,7 @@ function ProductsPage() {
     quantidade: "",
   });
 
-  async function carregarProdutos() {
+  async function carregarProdutos(incluirInativos) {
     const token = localStorage.getItem("tokenAdega");
     carregarVolumesAbertos().then(setVolumesAbertos);
 
@@ -154,6 +161,7 @@ function ProductsPage() {
         headers: {
           Authorization: `Bearer ${token}`,
         },
+        params: incluirInativos ? { incluirInativos: true } : undefined,
       });
       setProdutos(resposta.data);
       setErroCarregar(false);
@@ -168,8 +176,42 @@ function ProductsPage() {
   }
 
   useEffect(() => {
-    carregarProdutos();
+    carregarProdutos(false);
   }, []);
+
+  // GET /produtos não usa cursor: trocar o filtro só recarrega a lista (e volta para a página 1).
+  function alternarInativos(marcado) {
+    setMostrarInativos(marcado);
+    setPaginaAtual(1);
+    carregarProdutos(marcado);
+  }
+
+  // D-N: reativa pelo PUT com ativo=true (produtos_criar). Reenvia os dados atuais (o PUT exige todos);
+  // o preço é o mesmo, então não pede produtos_preco. Sem "imagem" no corpo = mantém a imagem.
+  async function reativar(produto) {
+    const token = localStorage.getItem("tokenAdega");
+    try {
+      await api.put(
+        `/produtos/${produto.idProduto}`,
+        {
+          nome: produto.nome,
+          preco: Number(produto.preco ?? 0),
+          embalagem: produto.embalagem || "ND",
+          volumeMl: Number(produto.volumeMl ?? 0),
+          qtdMinima: Number(produto.qtdMinimo ?? 0),
+          qtdUnidade: Number(produto.qtdUnidade ?? 0),
+          categoria: categoriaDe(produto),
+          ativo: true,
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      avisar(`"${produto.nome}" foi reativado e volta ao PDV.`);
+      carregarProdutos(mostrarInativos);
+    } catch (error) {
+      console.error(error);
+      avisar(mensagemDoErro(error, "Não foi possível reativar o produto."), "erro");
+    }
+  }
 
   async function abrirModalEditar(idProduto) {
     const produto = produtos.find((p) => p.idProduto === idProduto);
@@ -183,6 +225,7 @@ function ProductsPage() {
         qtdMinima: produto.qtdMinimo ?? "",
         qtdUnidade: produto.qtdUnidade || "",
         categoria: produto.categoria?.categoria || produto.categoria || "",
+        imagem: produto.imagem || "",
         idProduto: idProduto,
       });
       setModalEditar(true);
@@ -191,6 +234,11 @@ function ProductsPage() {
 
   async function salvar() {
     const token = localStorage.getItem("tokenAdega");
+    const erroImagem = erroUrlImagem(formEditar.imagem);
+    if (erroImagem) {
+      avisar(erroImagem, "erro");
+      return;
+    }
 
     const produto = {
       nome: formEditar.nome,
@@ -200,6 +248,8 @@ function ProductsPage() {
       qtdMinima: Number(formEditar.qtdMinima),
       qtdUnidade: Number(formEditar.qtdUnidade),
       categoria: formEditar.categoria,
+      // D-O: vazio remove a imagem.
+      imagem: String(formEditar.imagem ?? "").trim(),
     };
 
     try {
@@ -211,7 +261,7 @@ function ProductsPage() {
 
       setModalEditar(false);
       avisar("Produto atualizado.");
-      carregarProdutos();
+      carregarProdutos(mostrarInativos);
 
       setFormEditar({
         nome: "",
@@ -247,10 +297,10 @@ function ProductsPage() {
         },
       });
 
-      avisar("Produto excluído. Vendas antigas e históricos foram mantidos.");
+      avisar("Produto excluído. Vendas antigas e históricos foram mantidos. Para reativar, use \"Mostrar inativos\".");
       setModalExcluir(false);
       setProdutoParaExcluir(null);
-      carregarProdutos();
+      carregarProdutos(mostrarInativos);
     } catch (error) {
       console.error(error);
       avisar(mensagemDoErro(error, "Não foi possível excluir o produto."), "erro");
@@ -267,6 +317,12 @@ function ProductsPage() {
       return;
     }
 
+    const erroImagem = erroUrlImagem(formAdicionar.imagem);
+    if (erroImagem) {
+      avisar(erroImagem, "erro");
+      return;
+    }
+
     const produto = {
       nome: formAdicionar.nome,
       preco: Number(formAdicionar.preco),
@@ -275,6 +331,7 @@ function ProductsPage() {
       qtdMinima: Number(formAdicionar.qtdMinima),
       qtdUnidade: Number(formAdicionar.qtdUnidade || 0),
       categoria: formAdicionar.categoria,
+      imagem: String(formAdicionar.imagem ?? "").trim(),
     };
 
     console.log("PRODUTO ENVIADO:", produto);
@@ -288,7 +345,7 @@ function ProductsPage() {
 
       avisar("Produto cadastrado.");
       setModalAdicionar(false);
-      carregarProdutos();
+      carregarProdutos(mostrarInativos);
     } catch (error) {
       if (error.response) {
         console.log("ERRO BACKEND:", textoDoErro(error.response.data));
@@ -328,7 +385,7 @@ function ProductsPage() {
       avisar("Estoque reposto.");
       setFormAdicionarEstoque({ idProduto: "", quantidade: "" });
 
-      carregarProdutos();
+      carregarProdutos(mostrarInativos);
 
       setFormEditar({
         nome: "",
@@ -533,7 +590,7 @@ function ProductsPage() {
       setTextoNotaFiscal("");
       setItensNotaFiscal([]);
 
-      carregarProdutos();
+      carregarProdutos(mostrarInativos);
     } catch (error) {
       console.error(error);
       avisar("Não foi possível atualizar o estoque pela nota fiscal.", "erro");
@@ -541,9 +598,9 @@ function ProductsPage() {
 
   }
 
-  // Busca (nome ou código), categoria e situação do estoque; tudo sobre os ativos.
+  // Busca (nome ou código), categoria e situação do estoque. Inativos só vêm do back com "Mostrar inativos".
   const termoBusca = textoBusca.trim().toLowerCase();
-  const produtosFiltrados = produtosAtivos.filter((produto) => {
+  const produtosFiltrados = produtos.filter((produto) => {
     if (termoBusca && !(
       String(produto.nome ?? "").toLowerCase().includes(termoBusca) ||
       String(produto.idProduto) === termoBusca.replace("#", "")
@@ -553,7 +610,7 @@ function ProductsPage() {
     if (filtroEstoque === "ABAIXO_MINIMO" && situacaoEstoque(produto) === "ok") return false;
     return true;
   });
-  const categoriasPresentes = [...new Set([...Object.keys(CATEGORIAS), ...produtosAtivos.map(categoriaDe)])]
+  const categoriasPresentes = [...new Set([...Object.keys(CATEGORIAS), ...produtos.map(categoriaDe)])]
     .filter(Boolean);
   const filtrosAtivos = Boolean(termoBusca || filtroCategoria || filtroEstoque);
 
@@ -634,6 +691,14 @@ function ProductsPage() {
             ))}
           </select>
         </label>
+        <label className="filtro-inativos">
+          <input
+            type="checkbox"
+            checked={mostrarInativos}
+            onChange={(e) => alternarInativos(e.target.checked)}
+          />
+          <span>Mostrar inativos</span>
+        </label>
         <span className="filtros-produtos-contagem" role="status">
           {produtosFiltrados.length} {produtosFiltrados.length === 1 ? "produto" : "produtos"}
         </span>
@@ -676,8 +741,14 @@ function ProductsPage() {
               const situacao = situacaoEstoque(item);
               const aberto = volumesAbertos?.[item.idProduto];
               return (
-                <tr key={item.idProduto}>
-                  <td>{item.nome}</td>
+                <tr key={item.idProduto} className={inativo(item) ? "produto-inativo" : undefined}>
+                  <td>
+                    <div className="produto-nome">
+                      <MiniaturaProduto key={item.imagem || "sem-imagem"} url={item.imagem} />
+                      <span>{item.nome}</span>
+                      {inativo(item) && <span className="selo-inativo">Inativo</span>}
+                    </div>
+                  </td>
                   <td>{rotuloCategoria(categoriaDe(item))}</td>
                   <td className="col-num">
                     <span
@@ -711,7 +782,12 @@ function ProductsPage() {
                           <History size={14} aria-hidden="true" /> Histórico de preços
                         </button>
                       )}
-                      {podeExcluir && (
+                      {podeCriar && inativo(item) && (
+                        <button type="button" className="btn-acao btn-acao-reativar" onClick={() => reativar(item)}>
+                          <RotateCcw size={14} aria-hidden="true" /> Reativar
+                        </button>
+                      )}
+                      {podeExcluir && !inativo(item) && (
                         <button type="button" className="btn-acao btn-acao-perigo" onClick={() => abrirModalExcluir(item)}>
                           <Trash2 size={14} aria-hidden="true" /> Excluir
                         </button>
@@ -1066,6 +1142,25 @@ function ProductsPage() {
               </div>
 
               <div className="form-group">
+                <label>Imagem (URL):</label>
+                <input
+                  type="url"
+                  inputMode="url"
+                  maxLength={TAMANHO_MAX_IMAGEM}
+                  placeholder="https://... (opcional)"
+                  value={formEditar.imagem ?? ""}
+                  onChange={(e) =>
+                    setFormEditar({ ...formEditar, imagem: e.target.value })
+                  }
+                />
+                {erroUrlImagem(formEditar.imagem) ? (
+                  <small className="campo-erro">{erroUrlImagem(formEditar.imagem)}</small>
+                ) : (
+                  <small className="campo-dica">Deixe vazio para ficar sem imagem.</small>
+                )}
+              </div>
+
+              <div className="form-group">
                 <label>Categoria:</label>
                 <select
                   value={formEditar.categoria}
@@ -1202,6 +1297,25 @@ function ProductsPage() {
               </div>
 
               <div className="form-group">
+                <label>Imagem (URL):</label>
+                <input
+                  type="url"
+                  inputMode="url"
+                  maxLength={TAMANHO_MAX_IMAGEM}
+                  placeholder="https://... (opcional)"
+                  value={formAdicionar.imagem ?? ""}
+                  onChange={(e) =>
+                    setFormAdicionar({ ...formAdicionar, imagem: e.target.value })
+                  }
+                />
+                {erroUrlImagem(formAdicionar.imagem) ? (
+                  <small className="campo-erro">{erroUrlImagem(formAdicionar.imagem)}</small>
+                ) : (
+                  <small className="campo-dica">Deixe vazio para ficar sem imagem.</small>
+                )}
+              </div>
+
+              <div className="form-group">
                 <label>Categoria:</label>
                 <select
                   value={formAdicionar.categoria}
@@ -1315,7 +1429,7 @@ function ProductsPage() {
               </p>
               <p className="aviso-exclusao">
                 Ele sai da lista de produtos e do PDV. Vendas antigas, histórico de preços e movimentos de
-                estoque são mantidos.
+                estoque são mantidos. Dá para reativar depois em "Mostrar inativos".
               </p>
 
               <div className="modal-botoes">

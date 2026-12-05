@@ -835,3 +835,57 @@ button:hover {
   cursor: pointer;
 }
 
+
+/* D-N: mostrar inativos, selo e reativação */
+.filtros-produtos .filtro-inativos {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.filtros-produtos .filtro-inativos input {
+  accent-color: #4ade80;
+}
+
+.produto-nome {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.selo-inativo {
+  padding: 1px 8px;
+  border: 1px solid #4b5563;
+  border-radius: 999px;
+  color: #a6adb7;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+tr.produto-inativo td {
+  color: #8b929c;
+}
+
+.acoes-produto .btn-acao-reativar {
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #86efac;
+}
+
+.acoes-produto .btn-acao-reativar:hover {
+  border-color: #4ade80;
+  color: #bbf7d0;
+}
+
+/* D-O: campo de imagem */
+.form-group .campo-erro {
+  color: #fca5a5;
+  font-size: 12px;
+}
+
+.form-group .campo-dica {
+  color: #8b929c;
+  font-size: 12px;
+}

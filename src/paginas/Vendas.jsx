@@ -7,6 +7,22 @@ import "./Vendas.css";
 import api, { textoDoErro } from "../services/api";
 import { temPermissao } from "../utils/permissoes";
 import { categoriaDe, rotuloCategoria } from "../utils/categorias";
+import MiniaturaProduto from "../componentes/MiniaturaProduto";
+
+// D-N: a venda com produto excluído (ou combo com componente excluído) volta 400, sem gravar nada.
+// Lê o id do item do carrinho na mensagem do back para marcar a linha. Sem id, null (mostra só a mensagem).
+function itemBloqueado(mensagem) {
+  const texto = String(mensagem ?? "");
+  const combo = texto.match(/Produto excluído no combo "(.*?)" \(id (\d+)\): o componente "(.*?)" \(id \d+\)/);
+  if (combo) {
+    return { idProduto: Number(combo[2]), aviso: `O componente "${combo[3]}" deste combo foi excluído. Remova o combo para finalizar.` };
+  }
+  const produto = texto.match(/Produto excluído: "(.*?)" \(id (\d+)\)/);
+  if (produto) {
+    return { idProduto: Number(produto[2]), aviso: "Produto excluído do cadastro. Remova-o para finalizar." };
+  }
+  return null;
+}
 
 // Código de cada forma de pagamento no backend (tabela dmsao_forma_pagamento).
 const autenticacao = () => ({
@@ -54,6 +70,8 @@ function VendasPage() {
   const [categoriaFiltro, setCategoriaFiltro] = useState("");
   const [ordenacao, setOrdenacao] = useState("NOME_ASC");
   const [carrinho, setCarrinho] = useState(carrinhoSalvo);
+  // { [idProduto]: aviso } dos itens recusados pelo back na última finalização (D-N).
+  const [itensBloqueados, setItensBloqueados] = useState({});
   const [formaPagamento, setFormaPagamento] = useState("PIX");
   const [divisaoAtiva, setDivisaoAtiva] = useState(false);
   const [pagamentosDivididos, setPagamentosDivididos] = useState([]);
@@ -102,7 +120,7 @@ function VendasPage() {
           }
         })
 
-        // Exclusão lógica: produto inativo não aparece no PDV (até a decisão D-N no back).
+        // O back já oculta inativos (D-N); o filtro fica como proteção do PDV.
         setProdutosBanco(resposta.data.filter((produto) => produto.ativo !== false))
 
       } catch (erro) {
@@ -253,6 +271,11 @@ function VendasPage() {
   // --- REMOVER ITEM ---
   function removerDoCarrinho(id) {
     setCarrinho(carrinho.filter(item => item.idProduto !== id));
+    setItensBloqueados((atuais) => {
+      const resto = { ...atuais };
+      delete resto[id];
+      return resto;
+    });
   }
 
   // --- CALCULAR TOTAL ---
@@ -431,6 +454,7 @@ function VendasPage() {
       console.log(venda)
 
       setCarrinho([])
+      setItensBloqueados({})
       sessionStorage.removeItem(CHAVE_CARRINHO)
 
       setTextoBusca("")
@@ -461,10 +485,19 @@ function VendasPage() {
       // Caixa fechado ou inexistente: atualiza a lista para o operador escolher outro.
       if (status === 404 || status === 409) setVersaoCaixas((v) => v + 1)
 
+      // Produto excluído: marca o item no carrinho (que não é limpo) e tira o produto da busca.
+      const bloqueado = status === 400 ? itemBloqueado(detalhe) : null
+      if (bloqueado) {
+        setItensBloqueados((atuais) => ({ ...atuais, [bloqueado.idProduto]: bloqueado.aviso }))
+        setProdutosBanco((lista) => lista.filter((produto) => produto.idProduto !== bloqueado.idProduto))
+      }
+
       setMensagem(
-        detalhe && [403, 404, 409].includes(status)
-          ? detalhe
-          : "Erro ao finalizar venda."
+        bloqueado
+          ? "Venda não finalizada: há item excluído do cadastro no carrinho. Veja o aviso no item."
+          : detalhe && [400, 403, 404, 409].includes(status)
+            ? detalhe
+            : "Erro ao finalizar venda."
       )
     }
 
@@ -596,7 +629,16 @@ function VendasPage() {
                   {resultadosBusca.map(produto => (
                     <tr key={produto.idProduto}>
                       <td className="busca-codigo">{produto.idProduto}</td>
-                      <td>{produto.nome}</td>
+                      <td>
+                        {produto.imagem ? (
+                          <span className="busca-produto-nome">
+                            <MiniaturaProduto key={produto.imagem} url={produto.imagem} tamanho={24} />
+                            {produto.nome}
+                          </span>
+                        ) : (
+                          produto.nome
+                        )}
+                      </td>
                       <td>{produto.qtdUnidade}</td>
                       <td>R$ {produto.preco.toFixed(2)}</td>
                       <td>
@@ -635,8 +677,13 @@ function VendasPage() {
                 </thead>
                 <tbody>
                   {carrinho.map(item => (
-                    <tr key={item.idProduto}>
-                      <td>{item.nome}</td>
+                    <tr key={item.idProduto} className={itensBloqueados[item.idProduto] ? "item-bloqueado" : undefined}>
+                      <td>
+                        {item.nome}
+                        {itensBloqueados[item.idProduto] && (
+                          <small className="aviso-item-bloqueado" role="alert">{itensBloqueados[item.idProduto]}</small>
+                        )}
+                      </td>
                       <td className="qtd-controls">
                         <button onClick={() => alterarQuantidade(item.idProduto, -1)}>−</button>
                         <span>{item.quantidade}</span>

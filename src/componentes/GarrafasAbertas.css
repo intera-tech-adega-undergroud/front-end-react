@@ -50,6 +50,7 @@
 
 .ga-busca:focus,
 .ga-form input:focus,
+.ga-form select:focus,
 .ga-form textarea:focus {
   border-color: #4ade80;
 }
@@ -113,6 +114,14 @@
 .ga-sucesso {
   background: rgba(10, 197, 35, 0.12);
   border: 1px solid rgba(10, 197, 35, 0.5);
+}
+
+/* D-M: aviso de que a lacrada será aberta e 1 unidade baixada */
+.ga-alerta {
+  margin: 12px 0;
+  background: rgba(250, 204, 21, 0.1);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fde68a;
 }
 
 .ga-tabela-wrap {
@@ -275,6 +284,7 @@
 }
 
 .ga-form input[type="number"],
+.ga-form select,
 .ga-form textarea {
   padding: 9px 12px;
   border: 1px solid #39414b;

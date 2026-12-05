@@ -9,6 +9,8 @@ import './GarrafasAbertas.css'
 // - GET /unidadesBebidas/status/ABERTO (estoque_ver)
 // - POST /unidadesBebidas/{id}/saidas { tipo: AMOSTRA|PERDA, ml, motivo } (estoque_perdas)
 // - GET /unidadesBebidas/{id}/movimentos (estoque_ver), mais recente primeiro
+// - GET /unidadesBebidas/status/FECHADO (estoque_ver): lacradas. D-M = 2: a saída numa lacrada abre a garrafa
+//   como a venda (−1 unidade do produto, ABERTURA e depois a AMOSTRA/PERDA); ml acima do volume = 409 sem abrir.
 
 const autenticacao = () => ({
   headers: { Authorization: `Bearer ${localStorage.getItem('tokenAdega')}` },
@@ -30,11 +32,14 @@ const dataHora = (iso) =>
     ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
     : '—'
 
-function mensagemDoErro(erro, padrao) {
+function mensagemDoErro(erro, padrao, lacrada = false) {
   const status = erro.response?.status
   const mensagem = erro.response?.data?.message
   if (status === 409) {
-    return mensagem || 'Não foi possível registrar: a quantidade passa do volume da garrafa ou a garrafa não está aberta.'
+    const reserva = lacrada
+      ? 'Não foi possível registrar: a quantidade passa do volume da garrafa, ou ela já foi aberta ou esgotada por outra operação. Nada foi baixado do estoque.'
+      : 'Não foi possível registrar: a quantidade passa do volume da garrafa ou ela já está esgotada.'
+    return mensagem ? `${mensagem} A lista foi atualizada.` : `${reserva} A lista foi atualizada.`
   }
   if (mensagem) return mensagem
   if (status === 403) return 'Você não tem permissão para esta ação.'
@@ -49,6 +54,7 @@ function GarrafasAbertas() {
   const [texto, setTexto] = useState('')
   const [saida, setSaida] = useState(null)
   const [movimentosDe, setMovimentosDe] = useState(null)
+  const [saidaLacrada, setSaidaLacrada] = useState(false)
   const [aviso, setAviso] = useState(null)
 
   useEffect(() => {
@@ -76,11 +82,13 @@ function GarrafasAbertas() {
     .filter((g) => !termo || String(g.produto?.nome ?? '').toLowerCase().includes(termo))
     .sort((a, b) => String(a.produto?.nome ?? '').localeCompare(String(b.produto?.nome ?? ''), 'pt-BR'))
 
-  function saidaRegistrada(movimento) {
+  function saidaRegistrada(movimento, lacrada = false) {
     setSaida(null)
+    setSaidaLacrada(false)
+    const registrada = `${TIPO_MOVIMENTO[movimento?.tipo] ?? 'Saída'} registrada: restam ${ml(movimento?.mlPosterior)} na garrafa.`
     setAviso({
       tipo: 'sucesso',
-      texto: `${TIPO_MOVIMENTO[movimento?.tipo] ?? 'Saída'} registrada: restam ${ml(movimento?.mlPosterior)} na garrafa.`,
+      texto: lacrada ? `Garrafa aberta e 1 unidade baixada do estoque. ${registrada}` : registrada,
     })
     setVersao((v) => v + 1)
   }
@@ -104,6 +112,11 @@ function GarrafasAbertas() {
           <button type="button" className="ga-botao-secundario" onClick={() => setVersao((v) => v + 1)}>
             <RefreshCw size={14} aria-hidden="true" /> Atualizar
           </button>
+          {podeRegistrar && (
+            <button type="button" className="ga-botao-secundario" onClick={() => setSaidaLacrada(true)}>
+              Saída de garrafa lacrada
+            </button>
+          )}
         </div>
       </div>
 
@@ -182,6 +195,13 @@ function GarrafasAbertas() {
           onDesatualizada={() => setVersao((v) => v + 1)}
         />
       )}
+      {saidaLacrada && (
+        <ModalSaidaLacrada
+          onFechar={() => setSaidaLacrada(false)}
+          onRegistrada={(movimento) => saidaRegistrada(movimento, true)}
+          onDesatualizada={() => setVersao((v) => v + 1)}
+        />
+      )}
       {movimentosDe && <ModalMovimentos garrafa={movimentosDe} onFechar={() => setMovimentosDe(null)} />}
     </section>
   )
@@ -219,13 +239,111 @@ function Modal({ titulo, subtitulo, onFechar, largo, children }) {
   )
 }
 
+// Volume disponível: mlAtual (numa lacrada é igual ao mlInicial; o back usa mlInicial se mlAtual vier nulo).
+const disponivelDe = (garrafa) => Number(garrafa.mlAtual ?? garrafa.mlInicial) || 0
+
 function ModalSaida({ garrafa, onFechar, onRegistrada, onDesatualizada }) {
+  return (
+    <Modal
+      titulo="Registrar saída"
+      subtitulo={`${garrafa.produto?.nome ?? 'Garrafa'} #${garrafa.idUnidadeBebida} · disponível ${ml(disponivelDe(garrafa))}`}
+      onFechar={onFechar}
+    >
+      <FormSaida garrafa={garrafa} onCancelar={onFechar} onRegistrada={onRegistrada} onDesatualizada={onDesatualizada} />
+    </Modal>
+  )
+}
+
+// D-M: escolhe uma garrafa lacrada (GET /unidadesBebidas/status/FECHADO) e registra a saída nela.
+function ModalSaidaLacrada({ onFechar, onRegistrada, onDesatualizada }) {
+  const [versao, setVersao] = useState(0)
+  const [resultado, setResultado] = useState({ versao: -1, garrafas: [], erro: null })
+  const [idEscolhida, setIdEscolhida] = useState('')
+  // Mensagem do último 409, guardada aqui: se a garrafa sair da lista, o formulário some mas o aviso fica.
+  const [erro409, setErro409] = useState('')
+
+  useEffect(() => {
+    let ativo = true
+    api.get('/unidadesBebidas/status/FECHADO', autenticacao())
+      .then((resposta) => {
+        if (ativo) setResultado({ versao, garrafas: Array.isArray(resposta.data) ? resposta.data : [], erro: null })
+      })
+      .catch((erro) => {
+        console.error(erro)
+        if (ativo) setResultado({ versao, garrafas: [], erro: mensagemDoErro(erro, 'Não foi possível carregar as garrafas lacradas.') })
+      })
+    return () => { ativo = false }
+  }, [versao])
+
+  const carregando = resultado.versao !== versao
+  const garrafas = resultado.garrafas
+    .filter((g) => disponivelDe(g) > 0)
+    .sort((a, b) =>
+      String(a.produto?.nome ?? '').localeCompare(String(b.produto?.nome ?? ''), 'pt-BR') ||
+      a.idUnidadeBebida - b.idUnidadeBebida)
+  const escolhida = garrafas.find((g) => String(g.idUnidadeBebida) === idEscolhida) ?? null
+
+  function desatualizada(texto) {
+    // 409: a lacrada pode ter sido aberta por uma venda de dose; recarrega as duas listas.
+    setErro409(texto)
+    setVersao((v) => v + 1)
+    onDesatualizada()
+  }
+
+  return (
+    <Modal titulo="Saída de garrafa lacrada" subtitulo="Amostra ou perda em ml de uma garrafa ainda fechada." onFechar={onFechar}>
+      <div className="ga-form">
+        {erro409 && !escolhida && <p className="ga-aviso ga-erro" role="alert">{erro409}</p>}
+        {carregando && <p className="ga-info">Carregando garrafas lacradas…</p>}
+        {!carregando && resultado.erro && <p className="ga-aviso ga-erro" role="alert">{resultado.erro}</p>}
+        {!carregando && !resultado.erro && garrafas.length === 0 && (
+          <p className="ga-info">Nenhuma garrafa lacrada cadastrada.</p>
+        )}
+        {!carregando && !resultado.erro && garrafas.length > 0 && (
+          <label>
+            Garrafa lacrada
+            <select value={idEscolhida} onChange={(e) => { setIdEscolhida(e.target.value); setErro409('') }}>
+              <option value="">Escolha a garrafa…</option>
+              {garrafas.map((g) => (
+                <option key={g.idUnidadeBebida} value={g.idUnidadeBebida}>
+                  {g.produto?.nome ?? 'Sem produto'} · #{g.idUnidadeBebida} · {ml(disponivelDe(g))}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      {escolhida && (
+        <>
+          <p className="ga-aviso ga-alerta" role="note">
+            A garrafa será aberta e 1 unidade será baixada do estoque de {escolhida.produto?.nome ?? 'produto'}.
+          </p>
+          <FormSaida
+            key={escolhida.idUnidadeBebida}
+            garrafa={escolhida}
+            lacrada
+            onCancelar={onFechar}
+            onRegistrada={onRegistrada}
+            onDesatualizada={desatualizada}
+          />
+        </>
+      )}
+      {!escolhida && (
+        <div className="ga-form-acoes">
+          <button type="button" className="ga-botao-secundario" onClick={onFechar}>Cancelar</button>
+        </div>
+      )}
+    </Modal>
+  )
+}
+
+function FormSaida({ garrafa, lacrada = false, onCancelar, onRegistrada, onDesatualizada }) {
   const [tipo, setTipo] = useState('AMOSTRA')
   const [quantidade, setQuantidade] = useState('')
   const [motivo, setMotivo] = useState('')
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
-  const disponivel = Number(garrafa.mlAtual) || 0
+  const disponivel = disponivelDe(garrafa)
 
   async function registrar(evento) {
     evento.preventDefault()
@@ -254,64 +372,59 @@ function ModalSaida({ garrafa, onFechar, onRegistrada, onDesatualizada }) {
       onRegistrada(resposta.data)
     } catch (falha) {
       console.error(falha)
-      setErro(mensagemDoErro(falha, 'Não foi possível registrar a saída.'))
+      const texto = mensagemDoErro(falha, 'Não foi possível registrar a saída.', lacrada)
+      setErro(texto)
       // 409: o volume ou o status mudou (ex.: venda de dose); atualiza a lista por trás do modal.
-      if (falha.response?.status === 409) onDesatualizada()
+      if (falha.response?.status === 409) onDesatualizada(texto)
       setEnviando(false)
     }
   }
 
   return (
-    <Modal
-      titulo="Registrar saída"
-      subtitulo={`${garrafa.produto?.nome ?? 'Garrafa'} #${garrafa.idUnidadeBebida} · disponível ${ml(disponivel)}`}
-      onFechar={onFechar}
-    >
-      <form className="ga-form" onSubmit={registrar}>
-        <fieldset className="ga-tipo">
-          <legend>Tipo</legend>
-          <label>
-            <input type="radio" name="tipo-saida" value="AMOSTRA" checked={tipo === 'AMOSTRA'} onChange={() => setTipo('AMOSTRA')} />
-            Amostra
-          </label>
-          <label>
-            <input type="radio" name="tipo-saida" value="PERDA" checked={tipo === 'PERDA'} onChange={() => setTipo('PERDA')} />
-            Perda
-          </label>
-        </fieldset>
+    <form className="ga-form" onSubmit={registrar}>
+      <fieldset className="ga-tipo">
+        <legend>Tipo</legend>
         <label>
-          Quantidade (ml)
-          <input
-            type="number"
-            min="1"
-            max={disponivel}
-            step="1"
-            value={quantidade}
-            onChange={(e) => setQuantidade(e.target.value)}
-            required
-          />
+          <input type="radio" name="tipo-saida" value="AMOSTRA" checked={tipo === 'AMOSTRA'} onChange={() => setTipo('AMOSTRA')} />
+          Amostra
         </label>
         <label>
-          Motivo
-          <textarea
-            rows={3}
-            maxLength={255}
-            value={motivo}
-            onChange={(e) => setMotivo(e.target.value)}
-            placeholder={tipo === 'AMOSTRA' ? 'Ex.: degustação para cliente' : 'Ex.: derramou ao servir'}
-            required
-          />
-          <span className="ga-contador">{motivo.length}/255</span>
+          <input type="radio" name="tipo-saida" value="PERDA" checked={tipo === 'PERDA'} onChange={() => setTipo('PERDA')} />
+          Perda
         </label>
-        {erro && <p className="ga-aviso ga-erro" role="alert">{erro}</p>}
-        <div className="ga-form-acoes">
-          <button type="button" className="ga-botao-secundario" onClick={onFechar}>Cancelar</button>
-          <button type="submit" className="ga-botao" disabled={enviando}>
-            {enviando ? 'Registrando…' : 'Registrar'}
-          </button>
-        </div>
-      </form>
-    </Modal>
+      </fieldset>
+      <label>
+        Quantidade (ml)
+        <input
+          type="number"
+          min="1"
+          max={disponivel}
+          step="1"
+          value={quantidade}
+          onChange={(e) => setQuantidade(e.target.value)}
+          required
+        />
+      </label>
+      <label>
+        Motivo
+        <textarea
+          rows={3}
+          maxLength={255}
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+          placeholder={tipo === 'AMOSTRA' ? 'Ex.: degustação para cliente' : 'Ex.: derramou ao servir'}
+          required
+        />
+        <span className="ga-contador">{motivo.length}/255</span>
+      </label>
+      {erro && <p className="ga-aviso ga-erro" role="alert">{erro}</p>}
+      <div className="ga-form-acoes">
+        <button type="button" className="ga-botao-secundario" onClick={onCancelar}>Cancelar</button>
+        <button type="submit" className="ga-botao" disabled={enviando}>
+          {enviando ? 'Registrando…' : lacrada ? 'Abrir e registrar' : 'Registrar'}
+        </button>
+      </div>
+    </form>
   )
 }
 

@@ -862,3 +862,23 @@ td {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* D-O: miniatura na busca (só quando o produto tem imagem) */
+.busca-produto-nome {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* D-N: item recusado pelo back na finalização (produto ou componente de combo excluído) */
+.item-bloqueado td {
+  background: rgba(248, 113, 113, 0.08);
+}
+
+.aviso-item-bloqueado {
+  display: block;
+  margin-top: 2px;
+  color: #fca5a5;
+  font-size: 12px;
+  line-height: 1.3;
+}

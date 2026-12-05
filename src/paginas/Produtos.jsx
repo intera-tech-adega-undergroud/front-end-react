@@ -543,7 +543,7 @@ function ProductsPage() {
                 <tr key={item.idProduto}>
                   <td>{item.nome}</td>
                   <td>{item.qtdUnidade}</td>
-                  <td>R$ {Number(item.custo || 0).toFixed(2)}</td>
+                  <td>R$ {Number(item.custoUnitario || 0).toFixed(2)}</td>
                   <td>R$ {Number(item.preco || 0).toFixed(2)}</td>
                   <td>
                     <button onClick={() => abrirModalEditar(item.idProduto)}>

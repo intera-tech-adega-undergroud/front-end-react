@@ -336,6 +336,62 @@ td {
   font-size: 14px;
 }
 
+.bloco-desconto {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.desconto-controles {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.desconto-tipo {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid #39414b;
+  border-radius: 999px;
+}
+
+.desconto-tipo button {
+  min-width: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #a6adb7;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.desconto-tipo button.ativo {
+  background: #39414b;
+  color: #ffffff;
+}
+
+.campo-desconto input[aria-invalid="true"] {
+  border-color: #f87171;
+}
+
+.erro-desconto,
+.desconto-equivalente {
+  margin: 0;
+  font-size: 12px;
+  text-align: right;
+}
+
+.erro-desconto {
+  color: #fca5a5;
+}
+
+.desconto-equivalente {
+  color: #a6adb7;
+  font-variant-numeric: tabular-nums;
+}
+
 .campo-desconto input,
 .input-recebido {
   width: 96px;

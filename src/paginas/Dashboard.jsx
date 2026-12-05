@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { CircleAlert, OctagonAlert, RefreshCw, TriangleAlert } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import api from '../services/api'
 import { temPermissao } from '../utils/permissoes'
+import { GRAVIDADE, infoGravidade } from '../utils/gravidade'
 import { rotuloCaixa, useOpcoesDeCaixa } from '../hooks/useOpcoesDeCaixa'
 import './Dashboard.css'
 
@@ -69,12 +70,6 @@ function mensagemDoErro(erro, padrao) {
   if (status === 403) return 'Você não tem permissão para ver estes dados.'
   if (status === 404) return 'Caixa não encontrado.'
   return padrao
-}
-
-const GRAVIDADE = {
-  CRITICAL: { rotulo: 'Crítico', Icone: OctagonAlert, classe: 'db-grav-critica' },
-  HIGH: { rotulo: 'Alto', Icone: TriangleAlert, classe: 'db-grav-alta' },
-  MEDIUM: { rotulo: 'Médio', Icone: CircleAlert, classe: 'db-grav-media' },
 }
 
 const REPOSICAO_VISIVEL = 8
@@ -598,11 +593,11 @@ function Reposicao({ escopoCaixa }) {
           </p>
           <ul className="db-lista-reposicao">
             {visiveis.map((item) => {
-              const info = GRAVIDADE[item.gravidade] ?? { rotulo: item.gravidade, Icone: CircleAlert, classe: '' }
+              const info = infoGravidade(item.gravidade)
               const { Icone } = info
               return (
                 <li key={item.idProduto}>
-                  <span className={`db-gravidade ${info.classe}`}>
+                  <span className={`db-gravidade ${info.tom ? `db-grav-${info.tom}` : ''}`}>
                     <Icone size={14} aria-hidden="true" /> {info.rotulo}
                   </span>
                   <span className="db-repo-nome">

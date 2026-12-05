@@ -64,3 +64,174 @@
   font-size: 12px;
   font-weight: 400;
 }
+
+/* Notificações (reposição) */
+.app-header__notificacoes {
+  position: relative;
+}
+
+.app-header__bell {
+  position: relative;
+}
+
+.app-header__bell:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.app-header__bell:focus-visible {
+  outline: 2px solid #4ade80;
+  outline-offset: 2px;
+}
+
+/* Contador: total da lista; cor = gravidade mais alta */
+.app-header__contador {
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border: 2px solid #000000;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  color: #111111;
+}
+
+.hd-cont-critica {
+  background: #f87171;
+}
+
+.hd-cont-alta {
+  background: #fb923c;
+}
+
+.hd-cont-media {
+  background: #facc15;
+}
+
+.hd-dropdown {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: -8px;
+  width: 340px;
+  max-width: calc(100vw - 260px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  background: #16181d;
+  border: 1px solid #39414b;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  color: #e8eaed;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 13px;
+}
+
+.hd-dropdown-topo {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.hd-dropdown-topo strong {
+  font-size: 15px;
+}
+
+.hd-dropdown-topo span,
+.hd-info {
+  color: #a6adb7;
+}
+
+.hd-info,
+.hd-erro {
+  margin: 0;
+}
+
+.hd-erro {
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 59, 48, 0.5);
+  border-radius: 8px;
+  background: rgba(255, 59, 48, 0.12);
+}
+
+.hd-lista {
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.hd-lista li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid #262c33;
+}
+
+.hd-lista li:last-child {
+  border-bottom: 0;
+}
+
+.hd-selo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 66px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hd-grav-critica {
+  background: rgba(248, 113, 113, 0.16);
+  color: #fca5a5;
+}
+
+.hd-grav-alta {
+  background: rgba(251, 146, 60, 0.16);
+  color: #fdba74;
+}
+
+.hd-grav-media {
+  background: rgba(250, 204, 21, 0.14);
+  color: #fde68a;
+}
+
+.hd-produto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hd-nome {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hd-qtd {
+  color: #a6adb7;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.hd-link {
+  align-self: flex-start;
+  color: #4ade80;
+  text-decoration: none;
+}
+
+.hd-link:hover {
+  text-decoration: underline;
+}

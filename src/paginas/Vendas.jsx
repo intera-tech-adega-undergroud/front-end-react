@@ -32,6 +32,7 @@ function VendasPage() {
   const [pagamentosDivididos, setPagamentosDivididos] = useState([]);
   const [proximoPagamentoId, setProximoPagamentoId] = useState(1);
   const [desconto, setDesconto] = useState("");
+  const [descontoTipo, setDescontoTipo] = useState("VALOR");
   const [valorRecebido, setValorRecebido] = useState("");
   const [mensagem, setMensagem] = useState("");
   const [clientes, setClientes] = useState([])
@@ -216,10 +217,24 @@ function VendasPage() {
   const totalCarrinho = carrinho.reduce((acc, item) => acc + (item.preco * item.quantidade), 0);
   // Só quem tem a permissão de desconto aplica; o backend também confere.
   const podeDarDesconto = temPermissao("vendas_desconto");
-  const descontoAplicado = podeDarDesconto
-    ? Math.min(Math.max(Number(desconto) || 0, 0), totalCarrinho)
-    : 0;
-  const totalComDesconto = Math.max(totalCarrinho - descontoAplicado, 0);
+  // Desconto em R$ (VALOR) ou % (PERCENTUAL). Conta em centavos inteiros, arredondando
+  // meio centavo para cima como o back. Desconto inválido não é limitado: vira erro e
+  // bloqueia o Finalizar.
+  const subtotalCentavos = Math.round(totalCarrinho * 100);
+  const descontoDigitado = podeDarDesconto ? Number(desconto) || 0 : 0;
+  const descontoCentavos = descontoTipo === "PERCENTUAL"
+    ? Math.floor((subtotalCentavos * Math.round(descontoDigitado * 100) + 5000) / 10000)
+    : Math.round(descontoDigitado * 100);
+  let erroDesconto = "";
+  if (descontoDigitado < 0) {
+    erroDesconto = "O desconto não pode ser negativo.";
+  } else if (descontoTipo === "PERCENTUAL" && descontoDigitado > 100) {
+    erroDesconto = "O desconto não pode passar de 100%.";
+  } else if (descontoTipo === "VALOR" && descontoCentavos > subtotalCentavos) {
+    erroDesconto = `O desconto (R$ ${(descontoCentavos / 100).toFixed(2)}) passa do subtotal (R$ ${totalCarrinho.toFixed(2)}).`;
+  }
+  const descontoAplicado = erroDesconto ? 0 : descontoCentavos / 100;
+  const totalComDesconto = Math.max(subtotalCentavos - (erroDesconto ? 0 : descontoCentavos), 0) / 100;
   const troco = Math.max((Number(valorRecebido) || 0) - totalComDesconto, 0);
   const totalPagamentosDivididos = pagamentosDivididos.reduce(
     (total, pagamento) => total + (Number(pagamento.valor) || 0),
@@ -260,6 +275,11 @@ function VendasPage() {
 
   // --- FINALIZAR VENDA (ASYNC PARA BACKEND) ---
   async function finalizarVenda() {
+
+    if (erroDesconto) {
+      setMensagem("Corrija o desconto antes de finalizar.");
+      return;
+    }
 
     if (carrinho.length === 0) {
 
@@ -340,10 +360,12 @@ function VendasPage() {
           }))
       }
 
-      // Desconto em R$ (o backend grava quem autorizou: o usuário logado).
+      // Desconto em R$ ou % (o backend recalcula e grava quem autorizou: o usuário logado).
       if (descontoAplicado > 0) {
-        venda.descontoTipo = "VALOR"
-        venda.descontoValor = Number(descontoAplicado.toFixed(2))
+        venda.descontoTipo = descontoTipo
+        venda.descontoValor = descontoTipo === "PERCENTUAL"
+          ? Number(descontoDigitado.toFixed(2))
+          : Number(descontoAplicado.toFixed(2))
       }
 
       // Pagamento dividido, ou dinheiro com valor recebido (para registrar o troco).
@@ -494,7 +516,7 @@ function VendasPage() {
                   {resultadosBusca.map(produto => (
                     <tr key={produto.idProduto}>
                       <td>{produto.nome}</td>
-                      <td>{produto.estoque}</td>
+                      <td>{produto.qtdUnidade}</td>
                       <td>R$ {produto.preco.toFixed(2)}</td>
                       <td>
                         <button
@@ -564,23 +586,53 @@ function VendasPage() {
           </div>
 
           {podeDarDesconto && (
-            <label className="campo-desconto">
-              Desconto (R$)
-              <input
-                type="number"
-                min="0"
-                max={totalCarrinho}
-                step="0.01"
-                value={desconto}
-                onChange={(event) => setDesconto(event.target.value)}
-                placeholder="0,00"
-              />
-            </label>
+            <div className="bloco-desconto">
+              <div className="campo-desconto">
+                <label htmlFor="valor-desconto">Desconto</label>
+                <div className="desconto-controles">
+                  <div className="desconto-tipo" role="group" aria-label="Tipo de desconto">
+                    <button
+                      type="button"
+                      className={descontoTipo === "VALOR" ? "ativo" : ""}
+                      aria-pressed={descontoTipo === "VALOR"}
+                      onClick={() => setDescontoTipo("VALOR")}
+                    >
+                      R$
+                    </button>
+                    <button
+                      type="button"
+                      className={descontoTipo === "PERCENTUAL" ? "ativo" : ""}
+                      aria-pressed={descontoTipo === "PERCENTUAL"}
+                      onClick={() => setDescontoTipo("PERCENTUAL")}
+                    >
+                      %
+                    </button>
+                  </div>
+                  <input
+                    id="valor-desconto"
+                    type="number"
+                    min="0"
+                    max={descontoTipo === "PERCENTUAL" ? 100 : undefined}
+                    step="0.01"
+                    value={desconto}
+                    onChange={(event) => setDesconto(event.target.value)}
+                    placeholder={descontoTipo === "PERCENTUAL" ? "0" : "0,00"}
+                    aria-invalid={Boolean(erroDesconto)}
+                    aria-describedby={erroDesconto ? "erro-desconto" : undefined}
+                  />
+                </div>
+              </div>
+              {erroDesconto ? (
+                <p id="erro-desconto" className="erro-desconto" role="alert">{erroDesconto}</p>
+              ) : descontoTipo === "PERCENTUAL" && descontoAplicado > 0 && (
+                <p className="desconto-equivalente">− R$ {descontoAplicado.toFixed(2)}</p>
+              )}
+            </div>
           )}
 
           <div className="financeiro-linha total-final">
             <span>Total</span>
-            <strong>R$ {totalComDesconto.toFixed(2)}</strong>
+            <strong>{erroDesconto ? "—" : `R$ ${totalComDesconto.toFixed(2)}`}</strong>
           </div>
 
           <div className="pagamento-form">
@@ -740,7 +792,7 @@ function VendasPage() {
             )}
           </div>
 
-          <button className="btn-finalizar" onClick={finalizarVenda} disabled={!caixaEfetivo}>
+          <button className="btn-finalizar" onClick={finalizarVenda} disabled={!caixaEfetivo || Boolean(erroDesconto)}>
             <img src={iconMoney} alt="" />
             Finalizar Venda
           </button>

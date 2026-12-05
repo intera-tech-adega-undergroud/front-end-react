@@ -14,6 +14,7 @@ import './Dashboard.css'
 // - GET /eventos/dashboard/resumo (vendas_historico; posse do caixa no escopo CAIXA)
 // - GET /eventos/dashboard/reposicao (vendas_historico ou estoque_ver)
 // - GET /eventos/dashboard/mais-vendidos (mesmos parâmetros e permissão do resumo + limite)
+// - GET /eventos/dashboard/ranking-vendedores (vendas_historico; só escopo LOJA; período + limite + ordem)
 // - GET /caixas/paginados, para a lista do escopo Caixa
 
 const autenticacao = () => ({
@@ -77,6 +78,11 @@ function mensagemDoErro(erro, padrao) {
 
 const REPOSICAO_VISIVEL = 8
 const MAIS_VENDIDOS_LIMITE = 10
+const VENDEDORES_LIMITE = 10
+const ORDENS_VENDEDORES = [
+  ['FATURAMENTO', 'Faturamento'],
+  ['QUANTIDADE', 'Vendas'],
+]
 
 // Dose e bebida fracionada são contadas em doses pelo back; o resto, em unidades.
 const CATEGORIAS_EM_DOSES = ['DRINK', 'BEBIDA_FRACIONADA']
@@ -118,6 +124,8 @@ function PainelVendas({ podeVerReposicao }) {
   const [idCaixa, setIdCaixa] = useState('')
   const [versao, setVersao] = useState(0)
   const [resultado, setResultado] = useState({ chave: null, resumo: null, erro: null })
+  // Ordem do ranking de vendedores: fica aqui para sobreviver à ida e volta do escopo Caixa.
+  const [ordemVendedores, setOrdemVendedores] = useState('FATURAMENTO')
   const caixas = useOpcoesDeCaixa()
 
   const caixaEscolhido = caixas.lista.find((caixa) => String(caixa.id) === idCaixa) ?? null
@@ -320,7 +328,20 @@ function PainelVendas({ podeVerReposicao }) {
 
       {/* Mesmos período e escopo do resumo. Some junto com o erro do resumo (que já tem o aviso e o
           "Tentar de novo"; a versão vai junto, então o retry recarrega os dois). */}
-      {podeConsultar && !erro && <MaisVendidos params={params} versao={versao} />}
+      {/* Vendedores: só no escopo Loja (o back recusa CAIXA); some ao trocar para Caixa. */}
+      {podeConsultar && !erro && (
+        <section className={`db-linha-blocos${escopoCaixa ? ' uma-coluna' : ''}`}>
+          <MaisVendidos params={params} versao={versao} />
+          {!escopoCaixa && (
+            <Vendedores
+              params={params}
+              versao={versao}
+              ordem={ordemVendedores}
+              onOrdem={setOrdemVendedores}
+            />
+          )}
+        </section>
+      )}
     </>
   )
 }
@@ -623,6 +644,119 @@ function MaisVendidos({ params, versao }) {
             )
           })}
         </ol>
+      )}
+    </article>
+  )
+}
+
+// GET /eventos/dashboard/ranking-vendedores: vendedor = responsável da venda; líquido = bruto − devoluções do
+// período (a soma do ranking completo bate com o líquido do resumo). Desativado continua, com ativo=false.
+function Vendedores({ params, versao, ordem, onOrdem }) {
+  const [tentativa, setTentativa] = useState(0)
+  const [resultado, setResultado] = useState({ chave: null, vendedores: null, erro: null })
+  const chave = JSON.stringify({ params: { ...params, limite: VENDEDORES_LIMITE, ordem }, versao, tentativa })
+  const carregando = resultado.chave !== chave
+
+  useEffect(() => {
+    let ativo = true
+    const { params: consulta } = JSON.parse(chave)
+
+    api.get('/eventos/dashboard/ranking-vendedores', { ...autenticacao(), params: consulta })
+      .then((resposta) => {
+        const vendedores = Array.isArray(resposta.data?.vendedores) ? resposta.data.vendedores : []
+        if (ativo) setResultado({ chave, vendedores, erro: null })
+      })
+      .catch((erro) => {
+        console.error(erro)
+        if (ativo) {
+          const texto = erro.response?.status === 403
+            ? 'Você não tem permissão para ver o ranking de vendedores.'
+            : mensagemDoErro(erro, 'Não foi possível carregar o ranking de vendedores.')
+          setResultado({ chave, vendedores: null, erro: texto })
+        }
+      })
+
+    return () => { ativo = false }
+  }, [chave])
+
+  const vendedores = resultado.vendedores ?? []
+  const porFaturamento = ordem === 'FATURAMENTO'
+  const medida = (v) => Number(porFaturamento ? v.faturamentoLiquido : v.quantidadeVendas) || 0
+  const maior = vendedores.reduce((m, v) => Math.max(m, medida(v)), 0)
+
+  return (
+    <article className="db-card db-vendedores">
+      <h2 className="db-bloco-titulo">
+        Vendedores
+        <span className="db-bloco-sub">loja inteira · responsável pela venda</span>
+      </h2>
+
+      <div className="db-grupo db-vd-ordem" role="group" aria-label="Ordenar vendedores por">
+        {ORDENS_VENDEDORES.map(([codigo, rotulo]) => (
+          <button
+            key={codigo}
+            type="button"
+            className={`db-segmento${ordem === codigo ? ' ativo' : ''}`}
+            aria-pressed={ordem === codigo}
+            onClick={() => onOrdem(codigo)}
+          >
+            {rotulo}
+          </button>
+        ))}
+      </div>
+
+      {carregando && <p className="db-info">Carregando…</p>}
+      {!carregando && resultado.erro && (
+        <div className="db-aviso" role="alert">
+          {resultado.erro}
+          <button type="button" className="db-link" onClick={() => setTentativa((v) => v + 1)}>
+            <RefreshCw size={14} aria-hidden="true" /> Tentar de novo
+          </button>
+        </div>
+      )}
+      {!carregando && !resultado.erro && vendedores.length === 0 && (
+        <p className="db-vazio">Nenhuma venda no período.</p>
+      )}
+
+      {!carregando && !resultado.erro && vendedores.length > 0 && (
+        <>
+          <div className="db-vd-cabecalho" aria-hidden="true">
+            <span>#</span>
+            <span>Vendedor</span>
+            <span>Vendas</span>
+            <span>Fat. líquido</span>
+          </div>
+          <ol className="db-lista-vendedores">
+            {vendedores.map((v, indice) => {
+              const liquido = Number(v.faturamentoLiquido) || 0
+              const devolucoes = Number(v.devolucoes) || 0
+              const largura = maior > 0 ? Math.max(0, medida(v)) / maior * 100 : 0
+              return (
+                <li key={v.idFuncionario}>
+                  <span className="db-mv-posicao">{indice + 1}</span>
+                  <span className="db-mv-nome">
+                    <span>
+                      {v.nome ?? `Funcionário #${v.idFuncionario}`}
+                      {v.ativo === false && <span className="db-vd-desativado">Desativado</span>}
+                    </span>
+                    {devolucoes > 0 && (
+                      <span className="db-mv-categoria">{moeda(devolucoes)} em devoluções</span>
+                    )}
+                    <span className="db-mv-trilho" aria-hidden="true">
+                      <span style={{ width: `${largura}%` }} />
+                    </span>
+                  </span>
+                  <span className={`db-mv-qtd${!porFaturamento ? ' db-vd-ordenado' : ''}`}>
+                    <span className="db-vd-rotulo">Vendas </span>{inteiro(v.quantidadeVendas)}
+                  </span>
+                  <span className={`db-mv-valor${porFaturamento ? ' db-vd-ordenado' : ''}${liquido < 0 ? ' db-vd-negativo' : ''}`}>
+                    <span className="db-vd-rotulo">Líquido </span>{moeda(liquido)}
+                  </span>
+                </li>
+              )
+            })}
+          </ol>
+        </>
       )}
     </article>
   )

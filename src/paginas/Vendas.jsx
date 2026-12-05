@@ -8,6 +8,12 @@ import api, { textoDoErro } from "../services/api";
 import { temPermissao } from "../utils/permissoes";
 import { categoriaDe, rotuloCategoria } from "../utils/categorias";
 import MiniaturaProduto from "../componentes/MiniaturaProduto";
+import DetalheVenda from "../componentes/DetalheVenda";
+
+// Promoções (D-Q): GET /promocoes/vigentes (produtos_ver) dá o preço que a venda vai cobrar agora (mesmo cálculo do
+// back). O PDV só EXIBE: o corpo da venda não leva preço nem promoção; o back escolhe e aplica, e o total final é o
+// devolvido pelo POST. Atualiza ao abrir, a cada minuto e depois de cada venda (ou erro 400).
+const INTERVALO_PROMOCOES_MS = 60000
 
 // D-N: a venda com produto excluído (ou combo com componente excluído) volta 400, sem gravar nada.
 // Lê o id do item do carrinho na mensagem do back para marcar a linha. Sem id, null (mostra só a mensagem).
@@ -82,6 +88,14 @@ function VendasPage() {
   const [mensagem, setMensagem] = useState("");
   const [clientes, setClientes] = useState([])
   const [clienteSelecionado, setClienteSelecionado] = useState('')
+  // { [idProduto]: PrecoPromocionalDTO } das promoções vigentes.
+  const [promocoes, setPromocoes] = useState({})
+  const [versaoPromocoes, setVersaoPromocoes] = useState(0)
+  const podeVerPromocoes = temPermissao("produtos_ver")
+  // Última venda gravada (comprovante = detalhe da venda, com promoção por item). Precisa de vendas_historico.
+  const [ultimaVenda, setUltimaVenda] = useState(null)
+  const [comprovanteAberto, setComprovanteAberto] = useState(false)
+  const podeVerComprovante = temPermissao("vendas_historico")
 
   // --- CAIXA, OPERADOR E RESPONSÁVEL ---
   // Operador = quem está logado (o backend lê do token). Responsável = de quem é a venda; só muda com permissão.
@@ -194,6 +208,34 @@ function VendasPage() {
     return () => { ativo = false }
   }, [podeEscolherResponsavel])
 
+  // --- PROMOÇÕES VIGENTES (só exibição) ---
+  useEffect(() => {
+    if (!podeVerPromocoes) return undefined
+    let ativo = true
+
+    api.get("/promocoes/vigentes", autenticacao())
+      .then((resposta) => {
+        if (!ativo) return
+        const lista = Array.isArray(resposta.data) ? resposta.data : []
+        setPromocoes(Object.fromEntries(lista.map((promocao) => [promocao.idProduto, promocao])))
+      })
+      // Falha: mantém a última lista; o back aplica a promoção de qualquer forma e o total vem na resposta.
+      .catch((erro) => console.error(erro))
+
+    const timer = setTimeout(() => setVersaoPromocoes((v) => v + 1), INTERVALO_PROMOCOES_MS)
+    return () => {
+      ativo = false
+      clearTimeout(timer)
+    }
+  }, [podeVerPromocoes, versaoPromocoes])
+
+  // Preço por unidade que a venda deve cobrar agora: o promocional quando há promoção vigente.
+  const promocaoDe = (idProduto) => promocoes[idProduto] ?? null
+  const precoVenda = (produto) => {
+    const promocao = promocaoDe(produto.idProduto)
+    return promocao ? Number(promocao.precoPromocional) : Number(produto.preco)
+  }
+
   // --- CARRINHO PRESERVADO NA ABA ---
   useEffect(() => {
     if (carrinho.length > 0) sessionStorage.setItem(CHAVE_CARRINHO, JSON.stringify(carrinho))
@@ -279,7 +321,12 @@ function VendasPage() {
   }
 
   // --- CALCULAR TOTAL ---
-  const totalCarrinho = carrinho.reduce((acc, item) => acc + (item.preco * item.quantidade), 0);
+  // Em centavos por item (o back arredonda o desconto por unidade, então quantidade × unitário promocional bate).
+  const totalCarrinho = carrinho.reduce((acc, item) => acc + Math.round(precoVenda(item) * 100) * item.quantidade, 0) / 100;
+  const economiaPromocoes = carrinho.reduce((acc, item) => {
+    const promocao = promocaoDe(item.idProduto)
+    return promocao ? acc + Math.round(Number(promocao.descontoPorUnidade) * 100) * item.quantidade : acc
+  }, 0) / 100;
   // Só quem tem a permissão de desconto aplica; o backend também confere.
   const podeDarDesconto = temPermissao("vendas_desconto");
   // Desconto em R$ (VALOR) ou % (PERCENTUAL). Conta em centavos inteiros, arredondando
@@ -449,9 +496,11 @@ function VendasPage() {
         }]
       }
 
-      await api.post("/eventos/venda", venda, autenticacao())
-
-      console.log(venda)
+      const resposta = await api.post("/eventos/venda", venda, autenticacao())
+      // O total cobrado é o do back (promoção e desconto calculados lá).
+      const vendaGravada = resposta.data ?? {}
+      const totalCobrado = vendaGravada.total != null ? Number(vendaGravada.total) : null
+      const recalculado = totalCobrado != null && Math.abs(totalCobrado - totalComDesconto) > 0.009
 
       setCarrinho([])
       setItensBloqueados({})
@@ -463,13 +512,19 @@ function VendasPage() {
       setDivisaoAtiva(false)
       setPagamentosDivididos([])
 
+      setVersaoPromocoes((v) => v + 1)
+      setUltimaVenda(vendaGravada.idEvento ? { id: vendaGravada.idEvento, total: totalCobrado } : null)
+
       setMensagem(
-        "Venda registrada com sucesso!"
+        totalCobrado == null
+          ? "Venda registrada com sucesso!"
+          : `Venda${vendaGravada.idEvento ? ` #${vendaGravada.idEvento}` : ""} registrada. Total cobrado: R$ ${totalCobrado.toFixed(2)}.`
+            + (recalculado ? " O sistema recalculou o valor (preço ou promoção mudou desde a tela)." : "")
       )
 
       setTimeout(
         () => setMensagem(""),
-        4000
+        recalculado ? 8000 : 4000
       )
 
     } catch (erro) {
@@ -484,6 +539,8 @@ function VendasPage() {
       const detalhe = erro.response?.data?.message
       // Caixa fechado ou inexistente: atualiza a lista para o operador escolher outro.
       if (status === 404 || status === 409) setVersaoCaixas((v) => v + 1)
+      // 400 pode ser pagamento que não soma o total promocional: atualiza as promoções exibidas.
+      if (status === 400) setVersaoPromocoes((v) => v + 1)
 
       // Produto excluído: marca o item no carrinho (que não é limpo) e tira o produto da busca.
       const bloqueado = status === 400 ? itemBloqueado(detalhe) : null
@@ -640,7 +697,9 @@ function VendasPage() {
                         )}
                       </td>
                       <td>{produto.qtdUnidade}</td>
-                      <td>R$ {produto.preco.toFixed(2)}</td>
+                      <td>
+                        <PrecoComPromocao preco={produto.preco} promocao={promocaoDe(produto.idProduto)} />
+                      </td>
                       <td>
                         <button
                           className="btn-adicionar-carrinho"
@@ -680,6 +739,9 @@ function VendasPage() {
                     <tr key={item.idProduto} className={itensBloqueados[item.idProduto] ? "item-bloqueado" : undefined}>
                       <td>
                         {item.nome}
+                        {promocaoDe(item.idProduto) && (
+                          <small className="pdv-promo-nome">Promoção: {promocaoDe(item.idProduto).promocao}</small>
+                        )}
                         {itensBloqueados[item.idProduto] && (
                           <small className="aviso-item-bloqueado" role="alert">{itensBloqueados[item.idProduto]}</small>
                         )}
@@ -689,7 +751,13 @@ function VendasPage() {
                         <span>{item.quantidade}</span>
                         <button onClick={() => alterarQuantidade(item.idProduto, 1)}>+</button>
                       </td>
-                      <td>R$ {(item.preco * item.quantidade).toFixed(2)}</td>
+                      <td>
+                        <PrecoComPromocao
+                          preco={Number(item.preco) * item.quantidade}
+                          promocao={promocaoDe(item.idProduto)}
+                          quantidade={item.quantidade}
+                        />
+                      </td>
                       <td>
                         <button className="btn-remover" onClick={() => removerDoCarrinho(item.idProduto)}>🗑</button>
                       </td>
@@ -713,6 +781,12 @@ function VendasPage() {
               <span>Subtotal</span>
               <strong>R$ {totalCarrinho.toFixed(2)}</strong>
             </div>
+            {economiaPromocoes > 0 && (
+              <div className="financeiro-linha pdv-economia">
+                <span>Promoções (já no subtotal)</span>
+                <span>− R$ {economiaPromocoes.toFixed(2)}</span>
+              </div>
+            )}
 
             {podeDarDesconto && (
               <div className="bloco-desconto">
@@ -929,11 +1003,33 @@ function VendasPage() {
               Finalizar Venda
             </button>
             {mensagem && <div className="mensagem-pdv" role="status">{mensagem}</div>}
+            {ultimaVenda && podeVerComprovante && (
+              <button type="button" className="pdv-ver-comprovante" onClick={() => setComprovanteAberto(true)}>
+                Ver comprovante da venda #{ultimaVenda.id}
+              </button>
+            )}
           </div>
         </aside>
       </div>
+
+      {comprovanteAberto && ultimaVenda && (
+        <DetalheVenda idVenda={ultimaVenda.id} onFechar={() => setComprovanteAberto(false)} />
+      )}
     </div>
   );
+}
+
+// Preço cheio riscado + promocional (só exibição). Com quantidade, mostra os totais da linha.
+function PrecoComPromocao({ preco, promocao, quantidade = 1 }) {
+  if (!promocao) return <>R$ {Number(preco).toFixed(2)}</>
+  const cheio = Math.round(Number(promocao.precoCheio) * 100) * quantidade / 100
+  const promocional = Math.round(Number(promocao.precoPromocional) * 100) * quantidade / 100
+  return (
+    <span className="pdv-preco-promo" title={promocao.promocao ? `Promoção: ${promocao.promocao}` : undefined}>
+      <s>R$ {cheio.toFixed(2)}</s>
+      <strong>R$ {promocional.toFixed(2)}</strong>
+    </span>
+  )
 }
 
 export default VendasPage;

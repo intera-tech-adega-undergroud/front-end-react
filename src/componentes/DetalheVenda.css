@@ -345,3 +345,42 @@
   color: #e8eaed;
   font-size: 16px;
 }
+
+/* Promoções (D-Q): preço cheio riscado e nome da promoção por item */
+.dv-promo-nome {
+  display: block;
+  color: #4ade80;
+  font-size: 11px;
+}
+
+.dv-preco-cheio {
+  display: block;
+  color: #8b929c;
+  font-size: 11px;
+}
+
+.dv-promocoes dt,
+.dv-promocoes dd {
+  color: #4ade80;
+  font-size: 0.9em;
+}
+
+/* Devolução: item que não pode voltar ao estoque (409 do item 15) */
+.dv-aviso-item {
+  display: block;
+  margin-top: 4px;
+  color: #fde68a;
+  font-size: 12px;
+}
+
+.dv-link {
+  display: inline;
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #4ade80;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

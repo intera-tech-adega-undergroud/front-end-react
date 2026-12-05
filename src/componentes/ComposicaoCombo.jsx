@@ -9,8 +9,10 @@ import './ComposicaoCombo.css'
 // Composição do combo (D-P, item 15).
 // - GET /combos/{id} (autenticado) → ComboDTO { idCombo, nome, preco, ativo, componentes[ { idProduto, nome,
 //   categoria, ativo, quantidade } ] }
-// - PUT /combos/{id}/componentes { componentes: [ { idProduto, quantidade } ] } (produtos_criar): substitui a
-//   lista inteira. 400: vazia, quantidade ≤ 0, inexistente, repetido, o próprio combo, outro COMBO, excluído.
+// - PUT /combos/{id}/componentes { componentes: [ { idProduto, quantidade } ] } (produtos_criar, 1 a 50 itens):
+//   substitui a lista inteira. 400: vazia, item nulo, quantidade ≤ 0, inexistente, repetido, o próprio combo, outro
+//   COMBO, excluído, produto {id} não é COMBO. A mensagem do back é mostrada como veio.
+// - iniciarEdicao: logo depois de cadastrar o combo (Produtos), abre direto em edição se ainda não há componentes.
 
 const MAX_COMPONENTES = 50
 
@@ -27,6 +29,7 @@ function mensagemDoErro(erro, padrao) {
   if (mensagem) return mensagem
   if (status === 403) return 'Você não tem permissão para alterar a composição do combo.'
   if (status === 404) return 'Combo não encontrado.'
+  if (status === 400) return 'Composição inválida. Confira os componentes.'
   return padrao
 }
 
@@ -54,7 +57,7 @@ function validar(linhas, idCombo, infoDe) {
   return erros
 }
 
-function ComposicaoCombo({ combo, produtos, podeEditar, onFechar }) {
+function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao = false }) {
   const idCombo = combo.idProduto
   const [versao, setVersao] = useState(0)
   const [resultado, setResultado] = useState({ versao: -1, dados: null, erro: null })
@@ -68,13 +71,20 @@ function ComposicaoCombo({ combo, produtos, podeEditar, onFechar }) {
   useEffect(() => {
     let ativo = true
     api.get(`/combos/${idCombo}`, autenticacao())
-      .then((resposta) => { if (ativo) setResultado({ versao, dados: resposta.data, erro: null }) })
+      .then((resposta) => {
+        if (!ativo) return
+        setResultado({ versao, dados: resposta.data, erro: null })
+        if (iniciarEdicao && podeEditar && versao === 0 && (resposta.data?.componentes ?? []).length === 0) {
+          setLinhas([novaLinha('', 1)])
+          setEditando(true)
+        }
+      })
       .catch((erro) => {
         console.error(erro)
         if (ativo) setResultado({ versao, dados: null, erro: mensagemDoErro(erro, 'Não foi possível carregar a composição.') })
       })
     return () => { ativo = false }
-  }, [idCombo, versao])
+  }, [idCombo, versao, iniciarEdicao, podeEditar])
 
   useEffect(() => {
     const fecharEsc = (evento) => { if (evento.key === 'Escape') onFechar() }

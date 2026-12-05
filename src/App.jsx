@@ -16,6 +16,7 @@ import VendasPage from './paginas/Vendas'
 import CaixasPage from './paginas/Caixas'
 import HistoricoVendasPage from './paginas/HistoricoVendas'
 import HistoricoEstoquePage from './paginas/HistoricoEstoque'
+import PromocoesPage from './paginas/Promocoes'
 import { limparSessao, tokenValido } from './utils/sessao'
 
 function App() {
@@ -77,6 +78,9 @@ function App() {
             </Route>
             <Route element={<PermissionRoute permissao="vendas_historico" />}>
               <Route path="/historico-vendas" element={<HistoricoVendasPage />} />
+            </Route>
+            <Route element={<PermissionRoute permissao="produtos_ver" />}>
+              <Route path="/promocoes" element={<PromocoesPage />} />
             </Route>
             <Route element={<PermissionRoute permissao="estoque_historico" />}>
               <Route path="/historico-estoque" element={<HistoricoEstoquePage />} />

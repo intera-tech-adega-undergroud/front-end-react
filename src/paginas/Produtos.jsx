@@ -343,19 +343,24 @@ function ProductsPage() {
     console.log("PRODUTO ENVIADO:", produto);
 
     try {
-      await api.post("/produtos", produto, {
+      const resposta = await api.post("/produtos", produto, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
       });
 
+      // Combo novo (D-P): abre a composição em seguida, já em edição (sem componentes a venda não baixa nada).
+      const novoCombo = produto.categoria === "COMBO" && resposta.data?.idProduto != null;
       avisar(
-        produto.qtdUnidade > 0
-          ? "Produto cadastrado. O saldo inicial foi registrado no histórico de estoque."
-          : "Produto cadastrado."
+        novoCombo
+          ? "Combo cadastrado. Monte a composição para a venda baixar os componentes do estoque."
+          : produto.qtdUnidade > 0
+            ? "Produto cadastrado. O saldo inicial foi registrado no histórico de estoque."
+            : "Produto cadastrado."
       );
       setModalAdicionar(false);
       carregarProdutos(mostrarInativos);
+      if (novoCombo) setComposicaoDe({ ...resposta.data, iniciarEdicao: true });
     } catch (error) {
       if (error.response) {
         console.log("ERRO BACKEND:", textoDoErro(error.response.data));
@@ -888,6 +893,7 @@ function ProductsPage() {
           combo={composicaoDe}
           produtos={produtos}
           podeEditar={podeCriar}
+          iniciarEdicao={Boolean(composicaoDe.iniciarEdicao)}
           onFechar={() => setComposicaoDe(null)}
         />
       )}

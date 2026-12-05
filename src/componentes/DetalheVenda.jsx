@@ -136,6 +136,11 @@ function ConteudoVenda({ venda }) {
   const temDesconto = Number(venda.descontoValor ?? 0) > 0
   const pagamentos = venda.pagamentos ?? []
   const itens = venda.itens ?? []
+  // D-Q: precoUnitario = cobrado (já com promoção); precoCheio = tabela na hora da venda; descontoPromocao = R$ da
+  // promoção na linha; promocao = nome atual. Venda antiga: cheio = unitário, desconto 0, promoção null.
+  const descontoPromocaoDe = (item) => Number(item.descontoPromocao ?? 0)
+  const totalPromocoes = itens.reduce((soma, item) => soma + descontoPromocaoDe(item), 0)
+  const temPromocao = totalPromocoes > 0
 
   return (
     <>
@@ -174,27 +179,47 @@ function ConteudoVenda({ venda }) {
                 <th>Produto</th>
                 <th className="dv-num">Qtd.</th>
                 <th className="dv-num">Preço unit.</th>
+                {temPromocao && <th className="dv-num">Promoção</th>}
                 <th className="dv-num">Subtotal</th>
               </tr>
             </thead>
             <tbody>
               {itens.length === 0 && (
-                <tr><td colSpan="4" className="dv-vazio">Nenhum item registrado.</td></tr>
+                <tr><td colSpan={temPromocao ? 5 : 4} className="dv-vazio">Nenhum item registrado.</td></tr>
               )}
-              {itens.map((item) => (
-                <tr key={item.idProduto}>
-                  <td>{item.produto}</td>
-                  <td className="dv-num">{item.quantidade}</td>
-                  <td className="dv-num">{moeda(item.precoUnitario)}</td>
-                  <td className="dv-num">{moeda(item.subtotal)}</td>
-                </tr>
-              ))}
+              {itens.map((item) => {
+                const comPromocao = descontoPromocaoDe(item) > 0
+                return (
+                  <tr key={item.idProduto}>
+                    <td>
+                      {item.produto}
+                      {comPromocao && (
+                        <span className="dv-promo-nome">Promoção: {item.promocao ?? `#${item.idPromocao}`}</span>
+                      )}
+                    </td>
+                    <td className="dv-num">{item.quantidade}</td>
+                    <td className="dv-num">
+                      {comPromocao && item.precoCheio != null && (
+                        <s className="dv-preco-cheio">{moeda(item.precoCheio)}</s>
+                      )}
+                      {moeda(item.precoUnitario)}
+                    </td>
+                    {temPromocao && (
+                      <td className="dv-num">{comPromocao ? `− ${moeda(item.descontoPromocao)}` : '—'}</td>
+                    )}
+                    <td className="dv-num">{moeda(item.subtotal)}</td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
       </section>
 
       <dl className="dv-totais">
+        {temPromocao && (
+          <div className="dv-promocoes"><dt>Promoções (já no subtotal)</dt><dd>− {moeda(totalPromocoes)}</dd></div>
+        )}
         <div><dt>Subtotal</dt><dd>{moeda(venda.subtotal)}</dd></div>
         {temDesconto && (
           <div>
@@ -423,7 +448,27 @@ const centavos = (valor) => Math.round(Number(valor || 0) * 100)
 
 // Devolução parcial (POST /eventos/{id}/devolucoes). A venda continua CONCLUIDA.
 // O back exige idCaixa sempre (caixa ABERTO onde a devolução é feita) e valida: soma dos itens = valorTotal,
-// quantidade já devolvida, total devolvido ≤ total da venda, combo com retornaEstoque (409), fiado (saldo do cliente).
+// quantidade já devolvida, total devolvido ≤ total da venda, fiado (saldo do cliente).
+// Item 15: combo com retornaEstoque=true volta os componentes pela composição gravada na venda. Venda de combo
+// anterior à 019 (ou dose sem ml por dose calculável) responde 409 pedindo retornaEstoque=false: o front marca o
+// item e oferece devolver sem voltar ao estoque; a devolução nunca fica bloqueada.
+
+// Lê do 409 o produto que não pode voltar ao estoque. Sem id reconhecido, null (mostra só a mensagem).
+function itemSemRetorno(mensagem) {
+  const texto = String(mensagem ?? '')
+  const combo = texto.match(/composição do combo (\d+)/)
+  if (combo) {
+    return {
+      idProduto: Number(combo[1]),
+      aviso: 'Venda anterior ao registro da composição deste combo: não dá para saber o que voltaria ao estoque.',
+    }
+  }
+  const dose = texto.match(/ml por dose do produto (\d+)/)
+  if (dose) {
+    return { idProduto: Number(dose[1]), aviso: 'Não foi possível calcular o ml por dose deste item nesta venda.' }
+  }
+  return null
+}
 function DevolverItens({ venda, onDevolvida, onVoltar }) {
   const itensVenda = venda.itens ?? []
   // linhas[idProduto] = { quantidade, valor, valorEditado, retornaEstoque }
@@ -434,13 +479,16 @@ function DevolverItens({ venda, onDevolvida, onVoltar }) {
   const [motivo, setMotivo] = useState('')
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState('')
+  // { [idProduto]: aviso } dos itens recusados com retornaEstoque=true (409 do item 15).
+  const [semRetorno, setSemRetorno] = useState({})
   const caixas = useCaixasAbertos(true)
 
   function alterarQuantidade(item, texto) {
     setLinhas((atual) => {
       const linha = atual[item.idProduto]
       const quantidade = texto === '' ? '' : String(Math.min(Math.max(0, Math.trunc(Number(texto))), item.quantidade))
-      // Valor sugerido = quantidade × preço unitário gravado, até a pessoa editar o valor.
+      // Valor sugerido = quantidade × preço unitário COBRADO (já com promoção; não o precoCheio), até a pessoa
+      // editar o valor.
       const valor = linha.valorEditado
         ? linha.valor
         : quantidade === '' || Number(quantidade) === 0
@@ -486,8 +534,15 @@ function DevolverItens({ venda, onDevolvida, onVoltar }) {
     } catch (erroDevolucao) {
       console.error(erroDevolucao)
       const status = erroDevolucao.response?.status
-      setErro(mensagemDaAcao(erroDevolucao, 'Não foi possível registrar a devolução.'))
-      if (status === 404 || status === 409) caixas.recarregar()
+      const recusado = status === 409 ? itemSemRetorno(erroDevolucao.response?.data?.message) : null
+      if (recusado) {
+        const nome = itensVenda.find((item) => item.idProduto === recusado.idProduto)?.produto ?? `#${recusado.idProduto}`
+        setSemRetorno((atuais) => ({ ...atuais, [recusado.idProduto]: recusado.aviso }))
+        setErro(`"${nome}" não pode voltar ao estoque nesta venda. Desmarque "Volta ao estoque" nesse item (ou use o botão na linha) e registre de novo.`)
+      } else {
+        setErro(mensagemDaAcao(erroDevolucao, 'Não foi possível registrar a devolução.'))
+      }
+      if (status === 404 || (status === 409 && !recusado)) caixas.recarregar()
     } finally {
       setEnviando(false)
     }
@@ -499,7 +554,8 @@ function DevolverItens({ venda, onDevolvida, onVoltar }) {
       <p className="dv-nota">
         A venda continua concluída. Informe a quantidade devolvida de cada item, o valor reembolsado e se o
         item volta ao estoque. Quantidades já devolvidas antes são conferidas pelo sistema.
-        {temDesconto && ' Esta venda teve desconto: o valor sugerido é o preço unitário gravado; ajuste se precisar.'}
+        {' '}O valor sugerido é a quantidade × o preço unitário cobrado (já com promoção).
+        {temDesconto && ' Esta venda também teve desconto manual sobre o total: ajuste o valor se precisar.'}
       </p>
 
       <div className="dv-tabela-wrap">
@@ -519,7 +575,23 @@ function DevolverItens({ venda, onDevolvida, onVoltar }) {
               const ativo = Number(linha.quantidade) > 0
               return (
                 <tr key={item.idProduto}>
-                  <td>{item.produto}</td>
+                  <td>
+                    {item.produto}
+                    {semRetorno[item.idProduto] && (
+                      <span className="dv-aviso-item" role="alert">
+                        {semRetorno[item.idProduto]}
+                        {linha.retornaEstoque && (
+                          <button
+                            type="button"
+                            className="dv-link"
+                            onClick={() => alterarLinha(item.idProduto, 'retornaEstoque', false)}
+                          >
+                            Devolver sem voltar ao estoque
+                          </button>
+                        )}
+                      </span>
+                    )}
+                  </td>
                   <td className="dv-num">{item.quantidade}</td>
                   <td className="dv-num">
                     <input

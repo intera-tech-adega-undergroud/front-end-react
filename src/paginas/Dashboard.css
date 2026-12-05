@@ -548,3 +548,73 @@
     font-size: 32px;
   }
 }
+
+/* Mais vendidos (item 12, desejável): mesma linguagem da lista de reposição */
+.db-lista-mais-vendidos {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.db-lista-mais-vendidos li {
+  display: grid;
+  grid-template-columns: 24px 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #262c33;
+  font-size: 13px;
+}
+
+.db-lista-mais-vendidos li:last-child {
+  border-bottom: 0;
+}
+
+.db-mv-posicao {
+  color: #8b929c;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.db-mv-nome {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.db-mv-categoria {
+  color: #8b929c;
+  font-size: 11px;
+}
+
+.db-mv-trilho {
+  display: block;
+  height: 3px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: #262c33;
+  overflow: hidden;
+}
+
+.db-mv-trilho span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #4ade80;
+  opacity: 0.6;
+}
+
+.db-mv-qtd,
+.db-mv-valor {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.db-mv-valor {
+  min-width: 90px;
+  color: #c5cbd3;
+}

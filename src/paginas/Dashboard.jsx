@@ -6,11 +6,13 @@ import api from '../services/api'
 import { temPermissao } from '../utils/permissoes'
 import { GRAVIDADE, infoGravidade } from '../utils/gravidade'
 import { rotuloCaixa, useOpcoesDeCaixa } from '../hooks/useOpcoesDeCaixa'
+import { rotuloCategoria } from '../utils/categorias'
 import './Dashboard.css'
 
 // Dashboard (item 12). Só usa os endpoints novos:
 // - GET /eventos/dashboard/resumo (vendas_historico; posse do caixa no escopo CAIXA)
 // - GET /eventos/dashboard/reposicao (vendas_historico ou estoque_ver)
+// - GET /eventos/dashboard/mais-vendidos (mesmos parâmetros e permissão do resumo + limite)
 // - GET /caixas/paginados, para a lista do escopo Caixa
 
 const autenticacao = () => ({
@@ -73,6 +75,10 @@ function mensagemDoErro(erro, padrao) {
 }
 
 const REPOSICAO_VISIVEL = 8
+const MAIS_VENDIDOS_LIMITE = 10
+
+// Dose e bebida fracionada são contadas em doses pelo back; o resto, em unidades.
+const CATEGORIAS_EM_DOSES = ['DRINK', 'BEBIDA_FRACIONADA']
 
 function Dashboard() {
   const podeVerVendas = temPermissao('vendas_historico')
@@ -310,6 +316,10 @@ function PainelVendas({ podeVerReposicao }) {
       )}
 
       {resumo && <Serie resumo={resumo} />}
+
+      {/* Mesmos período e escopo do resumo. Some junto com o erro do resumo (que já tem o aviso e o
+          "Tentar de novo"; a versão vai junto, então o retry recarrega os dois). */}
+      {podeConsultar && !erro && <MaisVendidos params={params} versao={versao} />}
     </>
   )
 }
@@ -538,6 +548,85 @@ function DicaSerie({ active, payload, porHora }) {
 }
 
 // Reposição: estoque de agora (sem período nem escopo). vendas_historico ou estoque_ver.
+// GET /eventos/dashboard/mais-vendidos: ranking por quantidade, com o valor bruto (antes do desconto da venda).
+function MaisVendidos({ params, versao }) {
+  const [tentativa, setTentativa] = useState(0)
+  const [resultado, setResultado] = useState({ chave: null, produtos: null, erro: null })
+  const chave = JSON.stringify({ params: { ...params, limite: MAIS_VENDIDOS_LIMITE }, versao, tentativa })
+  const carregando = resultado.chave !== chave
+
+  useEffect(() => {
+    let ativo = true
+    const { params: consulta } = JSON.parse(chave)
+
+    api.get('/eventos/dashboard/mais-vendidos', { ...autenticacao(), params: consulta })
+      .then((resposta) => {
+        const produtos = Array.isArray(resposta.data?.produtos) ? resposta.data.produtos : []
+        if (ativo) setResultado({ chave, produtos, erro: null })
+      })
+      .catch((erro) => {
+        console.error(erro)
+        if (ativo) {
+          const texto = erro.response?.status === 403
+            ? 'Você não tem permissão para ver os mais vendidos deste escopo.'
+            : mensagemDoErro(erro, 'Não foi possível carregar os mais vendidos.')
+          setResultado({ chave, produtos: null, erro: texto })
+        }
+      })
+
+    return () => { ativo = false }
+  }, [chave])
+
+  const produtos = resultado.produtos ?? []
+  const maiorQuantidade = produtos.reduce((maior, item) => Math.max(maior, Number(item.quantidade) || 0), 0)
+
+  return (
+    <article className="db-card db-mais-vendidos">
+      <h2 className="db-bloco-titulo">
+        Mais vendidos
+        <span className="db-bloco-sub">por quantidade · valor antes do desconto da venda · combo conta como 1 item</span>
+      </h2>
+
+      {carregando && <p className="db-info">Carregando…</p>}
+      {!carregando && resultado.erro && (
+        <div className="db-aviso" role="alert">
+          {resultado.erro}
+          <button type="button" className="db-link" onClick={() => setTentativa((v) => v + 1)}>
+            <RefreshCw size={14} aria-hidden="true" /> Tentar de novo
+          </button>
+        </div>
+      )}
+      {!carregando && !resultado.erro && produtos.length === 0 && (
+        <p className="db-vazio">Nenhum produto vendido no período.</p>
+      )}
+
+      {!carregando && !resultado.erro && produtos.length > 0 && (
+        <ol className="db-lista-mais-vendidos">
+          {produtos.map((item, indice) => {
+            const quantidade = Number(item.quantidade) || 0
+            const emDoses = CATEGORIAS_EM_DOSES.includes(item.categoria)
+            const unidade = emDoses ? (quantidade === 1 ? 'dose' : 'doses') : 'un.'
+            return (
+              <li key={item.idProduto}>
+                <span className="db-mv-posicao">{indice + 1}</span>
+                <span className="db-mv-nome">
+                  {item.nome ?? `Produto #${item.idProduto}`}
+                  <span className="db-mv-categoria">{rotuloCategoria(item.categoria)}</span>
+                  <span className="db-mv-trilho" aria-hidden="true">
+                    <span style={{ width: `${maiorQuantidade > 0 ? (quantidade / maiorQuantidade) * 100 : 0}%` }} />
+                  </span>
+                </span>
+                <span className="db-mv-qtd">{inteiro(quantidade)} {unidade}</span>
+                <span className="db-mv-valor">{moeda(item.valor)}</span>
+              </li>
+            )
+          })}
+        </ol>
+      )}
+    </article>
+  )
+}
+
 function Reposicao({ escopoCaixa }) {
   const [versao, setVersao] = useState(0)
   const [resultado, setResultado] = useState({ versao: -1, itens: null, erro: null })

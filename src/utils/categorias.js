@@ -1,9 +1,9 @@
 // Categorias de produto (enum do back) e rótulos usados nas telas.
 export const CATEGORIAS = {
   BEBIDA_UNIDADE: 'Bebida unidade',
-  BEBIDA_FRACIONADA: 'Bebida fracionada',
+  BEBIDA_FRACIONADA: 'Dose (fracionada)',
   DIVERSOS: 'Diversos',
-  DRINK: 'Dose',
+  DRINK: 'Drink',
   COMBO: 'Combo',
 }
 

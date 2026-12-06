@@ -54,7 +54,26 @@ const FORM_PRODUTO_VAZIO = {
   qtdUnidade: "",
   categoria: "",
   imagem: "",
+  // Só para dose (BEBIDA_FRACIONADA): garrafa de origem, de onde a venda baixa o ml.
+  idProdutoPai: "",
 };
+
+// Dose (BEBIDA_FRACIONADA) não tem estoque próprio: a venda baixa ml da garrafa de origem (produtoPai, BEBIDA_UNIDADE).
+const ehDose = (form) => form.categoria === "BEBIDA_FRACIONADA";
+const idPaiDe = (produto) => produto?.produtoPai?.idProduto ?? produto?.idProdutoPai ?? null;
+
+// Garrafas que podem ser origem de dose: BEBIDA_UNIDADE ativas com volume. Na edição, a garrafa já gravada entra
+// mesmo que tenha sido excluída depois, para não sumir do select.
+function garrafasDeOrigem(produtos, form) {
+  const lista = produtos.filter((p) =>
+    categoriaDe(p) === "BEBIDA_UNIDADE" && !inativo(p) && Number(p.volumeMl) > 0 && p.idProduto !== form.idProduto
+  );
+  const atual = form.paiOriginal;
+  if (atual && String(atual.idProduto) === String(form.idProdutoPai) && !lista.some((p) => p.idProduto === atual.idProduto)) {
+    lista.push(atual);
+  }
+  return lista.sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt-BR"));
+}
 
 // Enum Embalagem do back: ND, GARRAFA, LATA. ND ("não definida") não é oferecido: a embalagem é obrigatória.
 const EMBALAGENS = { GARRAFA: "Garrafa", LATA: "Lata" };
@@ -84,7 +103,8 @@ function erroInteiro(valor, rotulo, { permiteNegativo = false } = {}) {
 
 // Validação no cliente, espelhando o ProdutoRequestDTO. Devolve { campo: mensagem } só com os campos inválidos.
 // qtdUnidade: no cadastro, vazio = 0 (saldo inicial); na edição é obrigatório. Negativo é aceito (o DTO só exige não nulo).
-function validarProduto(form, { cadastro }) {
+// Dose: sem embalagem/qtd mínima/qtd unidade; exige garrafa de origem e 0 < volume da dose <= volume da garrafa.
+function validarProduto(form, { cadastro, garrafas = [] }) {
   const erros = {};
   if (!texto(form.nome)) erros.nome = "Informe o nome do produto.";
   else if (texto(form.nome).length > TAMANHO_MAX_NOME) erros.nome = `Use no máximo ${TAMANHO_MAX_NOME} caracteres.`;
@@ -98,15 +118,28 @@ function validarProduto(form, { cadastro }) {
   const custo = lerCusto(form.custoUnitario);
   if (custo.erro) erros.custoUnitario = custo.erro;
 
-  if (!EMBALAGENS[form.embalagem]) erros.embalagem = "Selecione a embalagem.";
+  if (ehDose(form)) {
+    const garrafa = garrafas.find((g) => String(g.idProduto) === String(form.idProdutoPai));
+    if (!texto(form.idProdutoPai)) erros.idProdutoPai = "Selecione a garrafa de origem.";
+    else if (!garrafa) erros.idProdutoPai = "Garrafa de origem inválida. Escolha outra.";
 
-  const volume = erroInteiro(form.volumeMl, "o volume em ml");
-  if (volume) erros.volumeMl = volume;
-  const minimo = erroInteiro(form.qtdMinima, "a quantidade mínima");
-  if (minimo) erros.qtdMinima = minimo;
-  if (!(cadastro && !texto(form.qtdUnidade))) {
-    const unidade = erroInteiro(form.qtdUnidade, "a quantidade em estoque", { permiteNegativo: true });
-    if (unidade) erros.qtdUnidade = unidade;
+    const volume = erroInteiro(form.volumeMl, "o volume da dose em ml");
+    if (volume) erros.volumeMl = volume;
+    else if (Number(form.volumeMl) <= 0) erros.volumeMl = "O volume da dose deve ser maior que zero.";
+    else if (garrafa && Number(form.volumeMl) > Number(garrafa.volumeMl)) {
+      erros.volumeMl = `A dose não pode passar do volume da garrafa (${Number(garrafa.volumeMl).toLocaleString("pt-BR")} ml).`;
+    }
+  } else {
+    if (!EMBALAGENS[form.embalagem]) erros.embalagem = "Selecione a embalagem.";
+
+    const volume = erroInteiro(form.volumeMl, "o volume em ml");
+    if (volume) erros.volumeMl = volume;
+    const minimo = erroInteiro(form.qtdMinima, "a quantidade mínima");
+    if (minimo) erros.qtdMinima = minimo;
+    if (!(cadastro && !texto(form.qtdUnidade))) {
+      const unidade = erroInteiro(form.qtdUnidade, "a quantidade em estoque", { permiteNegativo: true });
+      if (unidade) erros.qtdUnidade = unidade;
+    }
   }
 
   if (!CATEGORIAS_FORM[form.categoria]) erros.categoria = "Selecione a categoria.";
@@ -124,14 +157,19 @@ function custoAcimaDoPreco(form) {
 }
 
 // Corpo do POST/PUT a partir de um formulário já validado.
+// Dose: o DTO exige embalagem, qtdMinima e qtdUnidade não nulos. Vai a embalagem gravada (ou ND) e, na edição, os
+// números já gravados (não zera o saldo de dose antiga que ainda controla as próprias garrafas); no cadastro, 0.
 function corpoProduto(form) {
+  const dose = ehDose(form);
+  const inteiroOuZero = (valor) => (/^-?\d+$/.test(texto(valor)) ? Number(texto(valor)) : 0);
   return {
     nome: texto(form.nome),
     preco: Number(texto(form.preco).replace(",", ".")),
-    embalagem: form.embalagem,
+    embalagem: dose ? (EMBALAGENS[form.embalagem] ? form.embalagem : "ND") : form.embalagem,
     volumeMl: Number(form.volumeMl),
-    qtdMinima: Number(form.qtdMinima),
-    qtdUnidade: Number(texto(form.qtdUnidade) || 0),
+    qtdMinima: dose ? Math.max(0, inteiroOuZero(form.qtdMinima)) : Number(form.qtdMinima),
+    qtdUnidade: dose ? inteiroOuZero(form.qtdUnidade) : Number(texto(form.qtdUnidade) || 0),
+    ...(dose ? { idProdutoPai: Number(form.idProdutoPai) } : {}),
     categoria: form.categoria,
     // D-O: vazio remove a imagem.
     imagem: texto(form.imagem),
@@ -140,16 +178,14 @@ function corpoProduto(form) {
   };
 }
 
-const CATEGORIAS_FORM = {
-  BEBIDA_UNIDADE: "Bebida Unidade",
-  BEBIDA_FRACIONADA: "Bebida Fracionada",
-  DIVERSOS: "Diversos",
-  DRINK: "Dose",
-  COMBO: "Combo",
-};
+// Mesmos rótulos das demais telas (utils/categorias).
+const CATEGORIAS_FORM = Object.fromEntries(
+  ["BEBIDA_UNIDADE", "BEBIDA_FRACIONADA", "DIVERSOS", "DRINK", "COMBO"].map((codigo) => [codigo, rotuloCategoria(codigo)])
+);
 
 // Campos do produto, iguais no cadastro e na edição. "erros" já vem filtrado (só o que deve aparecer).
-function CamposProduto({ form, setForm, erros, cadastro, precoBloqueado }) {
+function CamposProduto({ form, setForm, erros, cadastro, precoBloqueado, garrafas }) {
+  const dose = ehDose(form);
   const alterar = (campo) => (e) => setForm({ ...form, [campo]: e.target.value });
   const invalido = (campo) => (erros[campo] ? "true" : undefined);
   const id = (campo) => `${cadastro ? "novo" : "editar"}-${campo}`;
@@ -216,22 +252,24 @@ function CamposProduto({ form, setForm, erros, cadastro, precoBloqueado }) {
         )}
       </label>
 
-      <label className="campo">
-        <span>Embalagem {obrigatorio}</span>
-        <select
-          value={form.embalagem}
-          required
-          aria-invalid={invalido("embalagem")}
-          aria-describedby={descrito("embalagem")}
-          onChange={alterar("embalagem")}
-        >
-          <option value="">Selecione uma embalagem</option>
-          {Object.entries(EMBALAGENS).map(([codigo, rotulo]) => (
-            <option key={codigo} value={codigo}>{rotulo}</option>
-          ))}
-        </select>
-        {erroDe("embalagem")}
-      </label>
+      {!dose && (
+        <label className="campo">
+          <span>Embalagem {obrigatorio}</span>
+          <select
+            value={form.embalagem}
+            required
+            aria-invalid={invalido("embalagem")}
+            aria-describedby={descrito("embalagem")}
+            onChange={alterar("embalagem")}
+          >
+            <option value="">Selecione uma embalagem</option>
+            {Object.entries(EMBALAGENS).map(([codigo, rotulo]) => (
+              <option key={codigo} value={codigo}>{rotulo}</option>
+            ))}
+          </select>
+          {erroDe("embalagem")}
+        </label>
+      )}
 
       <label className="campo">
         <span>Categoria {obrigatorio}</span>
@@ -250,11 +288,38 @@ function CamposProduto({ form, setForm, erros, cadastro, precoBloqueado }) {
         {erroDe("categoria")}
       </label>
 
+      {dose && (
+        <label className="campo">
+          <span>Garrafa de origem {obrigatorio}</span>
+          <select
+            value={form.idProdutoPai}
+            required
+            aria-invalid={invalido("idProdutoPai")}
+            aria-describedby={descrito("idProdutoPai", true)}
+            onChange={alterar("idProdutoPai")}
+          >
+            <option value="">Selecione a garrafa</option>
+            {garrafas.map((g) => (
+              <option key={g.idProduto} value={g.idProduto}>
+                {g.nome} · {Number(g.volumeMl).toLocaleString("pt-BR")} ml{inativo(g) ? " (excluída)" : ""}
+              </option>
+            ))}
+          </select>
+          {erroDe("idProdutoPai") || (
+            <small id={`${id("idProdutoPai")}-dica`} className="campo-dica">
+              {garrafas.length === 0
+                ? "Nenhuma garrafa (Bebida unidade ativa com volume) cadastrada."
+                : "A dose não tem estoque próprio: a venda baixa o ml desta garrafa."}
+            </small>
+          )}
+        </label>
+      )}
+
       <label className="campo">
-        <span>Volume (ml) {obrigatorio}</span>
+        <span>{dose ? "Volume da dose (ml)" : "Volume (ml)"} {obrigatorio}</span>
         <input
           type="number"
-          min="0"
+          min={dose ? "1" : "0"}
           step="1"
           inputMode="numeric"
           value={form.volumeMl}
@@ -266,38 +331,42 @@ function CamposProduto({ form, setForm, erros, cadastro, precoBloqueado }) {
         {erroDe("volumeMl")}
       </label>
 
-      <label className="campo">
-        <span>Qtd mínima {obrigatorio}</span>
-        <input
-          type="number"
-          min="0"
-          step="1"
-          inputMode="numeric"
-          value={form.qtdMinima}
-          required
-          aria-invalid={invalido("qtdMinima")}
-          aria-describedby={descrito("qtdMinima")}
-          onChange={alterar("qtdMinima")}
-        />
-        {erroDe("qtdMinima")}
-      </label>
+      {!dose && (
+        <>
+          <label className="campo">
+            <span>Qtd mínima {obrigatorio}</span>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              inputMode="numeric"
+              value={form.qtdMinima}
+              required
+              aria-invalid={invalido("qtdMinima")}
+              aria-describedby={descrito("qtdMinima")}
+              onChange={alterar("qtdMinima")}
+            />
+            {erroDe("qtdMinima")}
+          </label>
 
-      <label className="campo">
-        <span>Qtd unidade {!cadastro && obrigatorio}</span>
-        <input
-          type="number"
-          step="1"
-          inputMode="numeric"
-          placeholder={cadastro ? "0" : undefined}
-          value={form.qtdUnidade}
-          required={!cadastro}
-          aria-invalid={invalido("qtdUnidade")}
-          aria-describedby={descrito("qtdUnidade", cadastro)}
-          onChange={alterar("qtdUnidade")}
-        />
-        {erroDe("qtdUnidade") ||
-          (cadastro && <small id={`${id("qtdUnidade")}-dica`} className="campo-dica">Saldo inicial. Vazio = 0.</small>)}
-      </label>
+          <label className="campo">
+            <span>Qtd unidade {!cadastro && obrigatorio}</span>
+            <input
+              type="number"
+              step="1"
+              inputMode="numeric"
+              placeholder={cadastro ? "0" : undefined}
+              value={form.qtdUnidade}
+              required={!cadastro}
+              aria-invalid={invalido("qtdUnidade")}
+              aria-describedby={descrito("qtdUnidade", cadastro)}
+              onChange={alterar("qtdUnidade")}
+            />
+            {erroDe("qtdUnidade") ||
+              (cadastro && <small id={`${id("qtdUnidade")}-dica`} className="campo-dica">Saldo inicial. Vazio = 0.</small>)}
+          </label>
+        </>
+      )}
 
       <label className="campo campo-inteiro">
         Imagem (URL)
@@ -517,6 +586,8 @@ function ProductsPage() {
         categoria: categoriaDe(produto) || "",
         imagem: produto.imagem ?? "",
         custoUnitario: produto.custoUnitario != null ? String(produto.custoUnitario) : "",
+        idProdutoPai: idPaiDe(produto) != null ? String(idPaiDe(produto)) : "",
+        paiOriginal: produto.produtoPai ?? null,
         idProduto: idProduto,
       });
       setTentouEditar(false);
@@ -545,7 +616,7 @@ function ProductsPage() {
   async function salvar() {
     if (enviandoProduto) return;
     const token = localStorage.getItem("tokenAdega");
-    const erros = validarProduto(formEditar, { cadastro: false });
+    const erros = validarProduto(formEditar, { cadastro: false, garrafas: garrafasDeOrigem(produtos, formEditar) });
     if (Object.keys(erros).length > 0) {
       setTentouEditar(true);
       focarPrimeiroErro();
@@ -608,7 +679,7 @@ function ProductsPage() {
       return;
     }
 
-    const erros = validarProduto(formAdicionar, { cadastro: true });
+    const erros = validarProduto(formAdicionar, { cadastro: true, garrafas: garrafasDeOrigem(produtos, formAdicionar) });
     if (Object.keys(erros).length > 0) {
       setTentouAdicionar(true);
       focarPrimeiroErro();
@@ -1419,7 +1490,12 @@ function ProductsPage() {
               <CamposProduto
                 form={formEditar}
                 setForm={setFormEditar}
-                erros={errosVisiveis(validarProduto(formEditar, { cadastro: false }), formEditar, tentouEditar)}
+                erros={errosVisiveis(
+                  validarProduto(formEditar, { cadastro: false, garrafas: garrafasDeOrigem(produtos, formEditar) }),
+                  formEditar,
+                  tentouEditar
+                )}
+                garrafas={garrafasDeOrigem(produtos, formEditar)}
                 cadastro={false}
                 precoBloqueado={!temPermissao("produtos_preco")}
               />
@@ -1468,7 +1544,12 @@ function ProductsPage() {
               <CamposProduto
                 form={formAdicionar}
                 setForm={setFormAdicionar}
-                erros={errosVisiveis(validarProduto(formAdicionar, { cadastro: true }), formAdicionar, tentouAdicionar)}
+                erros={errosVisiveis(
+                  validarProduto(formAdicionar, { cadastro: true, garrafas: garrafasDeOrigem(produtos, formAdicionar) }),
+                  formAdicionar,
+                  tentouAdicionar
+                )}
+                garrafas={garrafasDeOrigem(produtos, formAdicionar)}
                 cadastro
                 precoBloqueado={false}
               />

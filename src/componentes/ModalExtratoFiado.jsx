@@ -176,51 +176,51 @@ function ModalExtratoFiado({ registro, onFechar, onAlterado }) {
   }
 
   return createPortal(
-    <div className="ef-fundo" onClick={onFechar}>
+    <div className="modal-camada" onClick={onFechar}>
       <div
-        className="ef-modal"
+        className="modal modal-largo ef-modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="ef-titulo"
         onClick={(evento) => evento.stopPropagation()}
       >
-        <div className="ef-topo">
+        <div className="modal-cabecalho">
           <div>
-            <h2 id="ef-titulo">Extrato do fiado</h2>
+            <h2 id="ef-titulo" className="modal-titulo">Extrato do fiado</h2>
             <p>{dados?.cliente ?? registro.cliente}</p>
           </div>
-          <button type="button" className="ef-fechar" aria-label="Fechar extrato" onClick={onFechar}>
+          <button type="button" className="btn-icone" aria-label="Fechar extrato" onClick={onFechar}>
             <X size={18} aria-hidden="true" />
           </button>
         </div>
 
-        <div className="ef-filtros">
-          <label>
+        <div className="filtros-linha ef-filtros">
+          <label className="campo">
             De
             <input type="date" value={periodo.dataInicio} max={periodo.dataFim || undefined}
               onChange={(e) => alterarPeriodo("dataInicio", e.target.value)} />
           </label>
-          <label>
+          <label className="campo">
             Até
             <input type="date" value={periodo.dataFim} min={periodo.dataInicio || undefined}
               onChange={(e) => alterarPeriodo("dataFim", e.target.value)} />
           </label>
-          <div className="ef-rapidos">
+          <div className="grupo-acoes">
             {[["tudo", "Tudo"], ["30", "Últimos 30 dias"], ["mes", "Este mês"]].map(([codigo, rotulo]) => (
-              <button key={codigo} type="button" onClick={() => { setAviso(""); setPeriodo(periodoRapido(codigo)); }}>
+              <button key={codigo} type="button" className="btn-secundario btn-pequeno" onClick={() => { setAviso(""); setPeriodo(periodoRapido(codigo)); }}>
                 {rotulo}
               </button>
             ))}
           </div>
         </div>
 
-        {aviso && <p className="ef-aviso ef-sucesso" role="status">{aviso}</p>}
-        {periodoInvalido && <p className="ef-aviso ef-erro" role="alert">A data inicial não pode ser depois da final.</p>}
-        {carregando && <p className="ef-info">Carregando…</p>}
+        {aviso && <p className="aviso aviso-sucesso" role="status">{aviso}</p>}
+        {periodoInvalido && <p className="aviso aviso-perigo" role="alert">A data inicial não pode ser depois da final.</p>}
+        {carregando && <p className="texto-suave ef-info">Carregando…</p>}
         {!carregando && resultado.erro && !periodoInvalido && (
-          <div className="ef-aviso ef-erro" role="alert">
+          <div className="aviso aviso-perigo" role="alert">
             {resultado.erro}{" "}
-            <button type="button" className="ef-link" onClick={() => setVersao((v) => v + 1)}>
+            <button type="button" className="link-acao ef-link" onClick={() => setVersao((v) => v + 1)}>
               <RefreshCw size={13} aria-hidden="true" /> Tentar de novo
             </button>
           </div>
@@ -244,18 +244,18 @@ function ModalExtratoFiado({ registro, onFechar, onAlterado }) {
             </dl>
 
             {linhas.length === 0 ? (
-              <p className="ef-info">Nenhuma venda fiado, pagamento ou devolução no período.</p>
+              <p className="texto-suave ef-info">Nenhuma venda fiado, pagamento ou devolução no período.</p>
             ) : (
-              <div className="ef-tabela-wrap">
-                <table className="ef-tabela">
+              <div className="tabela-wrap">
+                <table className="tabela ef-tabela">
                   <thead>
                     <tr>
                       <th>Data</th>
                       <th>Lançamento</th>
                       <th>Detalhes</th>
-                      <th className="ef-num">Valor</th>
-                      <th className="ef-num">Saldo após</th>
-                      {podeEstornar && <th><span className="ef-oculto">Ações</span></th>}
+                      <th className="num">Valor</th>
+                      <th className="num">Saldo após</th>
+                      {podeEstornar && <th><span className="somente-leitor">Ações</span></th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -265,12 +265,12 @@ function ModalExtratoFiado({ registro, onFechar, onAlterado }) {
                       const recebimentoAtivo = linha.tipo === "RECEBIMENTO" && !cancelada;
                       const estorno = recebimentoAtivo ? situacaoEstorno(linha) : null;
                       return (
-                        <tr key={`${linha.tipo}-${linha.idEvento}-${linha.idDevolucao ?? ""}`} className={cancelada ? "ef-cancelada" : ""}>
+                        <tr key={`${linha.tipo}-${linha.idEvento}-${linha.idDevolucao ?? ""}`} className={cancelada ? "linha-esmaecida" : ""}>
                           <td>{dataHora(linha.dataHora)}</td>
                           <td>
                             <span className={`ef-tipo ef-tipo-${String(linha.tipo).toLowerCase()}`}>{tipo.rotulo}</span>
                             <span className="ef-id">#{linha.idEvento}</span>
-                            {cancelada && <span className="ef-selo-cancelado">Cancelado</span>}
+                            {cancelada && <span className="selo selo-perigo ef-selo">Cancelado</span>}
                           </td>
                           <td className="ef-detalhes">
                             {[nomeForma(linha.formaPagamento), linha.idCaixa ? `caixa #${linha.idCaixa}` : "", linha.funcionario?.nome]
@@ -283,14 +283,14 @@ function ModalExtratoFiado({ registro, onFechar, onAlterado }) {
                               </span>
                             )}
                           </td>
-                          <td className={`ef-num ${cancelada ? "ef-riscado" : ""}`}>
+                          <td className={`num ${cancelada ? "ef-riscado" : ""}`}>
                             {tipo.sinal} {moeda(linha.valor)}
                           </td>
-                          <td className="ef-num">{moeda(linha.saldoApos)}</td>
+                          <td className="num">{moeda(linha.saldoApos)}</td>
                           {podeEstornar && (
-                            <td className="ef-acao">
+                            <td className="acoes">
                               {estorno?.pode && (
-                                <button type="button" className="ef-estornar" onClick={() => setEstornando(linha)}>
+                                <button type="button" className="btn-perigo-suave btn-pequeno" onClick={() => setEstornando(linha)}>
                                   <Undo2 size={14} aria-hidden="true" /> Estornar
                                 </button>
                               )}
@@ -305,7 +305,7 @@ function ModalExtratoFiado({ registro, onFechar, onAlterado }) {
                     <tfoot>
                       <tr>
                         <td colSpan={4}>Saldo antes do período</td>
-                        <td className="ef-num">{moeda(dados.saldoInicioPeriodo)}</td>
+                        <td className="num">{moeda(dados.saldoInicioPeriodo)}</td>
                         {podeEstornar && <td />}
                       </tr>
                     </tfoot>
@@ -368,9 +368,9 @@ function ModalEstorno({ linha, cliente, onFechar, onEstornado, onConflito }) {
   }
 
   return (
-    <div className="ef-fundo ef-fundo-estorno" onClick={(evento) => { evento.stopPropagation(); onFechar(); }}>
+    <div className="modal-camada ef-camada-estorno" onClick={(evento) => { evento.stopPropagation(); onFechar(); }}>
       <form
-        className="ef-modal ef-modal-estorno"
+        className="modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="ef-estorno-titulo"
@@ -378,7 +378,7 @@ function ModalEstorno({ linha, cliente, onFechar, onEstornado, onConflito }) {
         onSubmit={estornar}
         noValidate
       >
-        <h2 id="ef-estorno-titulo">Estornar recebimento #{linha.idEvento}</h2>
+        <h2 id="ef-estorno-titulo" className="modal-titulo">Estornar recebimento #{linha.idEvento}</h2>
         <dl className="ef-saldos ef-resumo-estorno">
           <div><dt>Cliente</dt><dd>{cliente}</dd></div>
           <div><dt>Valor</dt><dd>{moeda(linha.valor)}</dd></div>
@@ -386,13 +386,13 @@ function ModalEstorno({ linha, cliente, onFechar, onEstornado, onConflito }) {
           <div><dt>Caixa</dt><dd>#{linha.idCaixa}</dd></div>
           <div><dt>Data</dt><dd>{dataHora(linha.dataHora)}</dd></div>
         </dl>
-        <p className="ef-aviso ef-alerta">
+        <p className="aviso aviso-alerta">
           O valor volta para a dívida do cliente e sai do caixa #{linha.idCaixa}
           {linha.formaPagamento === "DINHEIRO" ? " (e do esperado da gaveta)" : ""}.
           Não é possível desfazer o estorno.
         </p>
 
-        <label className="ef-campo">
+        <label className="campo">
           Motivo do estorno
           <textarea
             value={motivo}
@@ -403,21 +403,21 @@ function ModalEstorno({ linha, cliente, onFechar, onEstornado, onConflito }) {
             placeholder="Ex.: valor lançado errado"
             autoFocus
           />
-          <span className="ef-contador">{motivo.length}/{TAMANHO_MOTIVO}</span>
+          <span className="campo-dica ef-contador">{motivo.length}/{TAMANHO_MOTIVO}</span>
         </label>
-        {tentou && erroMotivo && <small className="ef-erro-campo">{erroMotivo}</small>}
+        {tentou && erroMotivo && <small className="campo-erro">{erroMotivo}</small>}
 
-        <label className="ef-confirmar">
+        <label className="check ef-confirmar">
           <input type="checkbox" checked={confirmado} onChange={(e) => setConfirmado(e.target.checked)} />
           Confirmo o estorno de {moeda(linha.valor)}: o saldo devedor de {cliente} aumenta nesse valor.
         </label>
-        {tentou && !confirmado && <small className="ef-erro-campo">Marque a confirmação para estornar.</small>}
+        {tentou && !confirmado && <small className="campo-erro">Marque a confirmação para estornar.</small>}
 
-        {erro && <p className="ef-aviso ef-erro" role="alert">{erro}</p>}
+        {erro && <p className="aviso aviso-perigo" role="alert">{erro}</p>}
 
-        <div className="ef-botoes">
-          <button type="button" className="ef-secundario" onClick={onFechar} disabled={enviando}>Voltar</button>
-          <button type="submit" className="ef-perigo" disabled={enviando}>
+        <div className="modal-acoes">
+          <button type="button" className="btn-secundario" onClick={onFechar} disabled={enviando}>Voltar</button>
+          <button type="submit" className="btn-perigo" disabled={enviando}>
             {enviando ? "Estornando…" : "Estornar recebimento"}
           </button>
         </div>

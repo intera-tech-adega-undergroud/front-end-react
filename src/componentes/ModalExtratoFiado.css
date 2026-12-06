@@ -1,160 +1,32 @@
-/* Extrato do fiado (D-U) e estorno de recebimento (D-W). Classes ef-* para não herdar estilos globais. */
-.ef-fundo {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(0, 0, 0, 0.7);
-}
-
-.ef-fundo-estorno {
-  z-index: 1010;
-  background: rgba(0, 0, 0, 0.55);
-}
-
+/* Extrato do fiado (D-U) e estorno (D-W): moldura .modal, .tabela, .campo, .aviso, .selo e botões vêm de
+   estilos/componentes.css. Aqui só o que é deste modal. */
 .ef-modal {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
   width: min(960px, 100%);
-  max-height: calc(100vh - 32px);
-  overflow: auto;
-  padding: 24px;
-  box-sizing: border-box;
-  border: 1px solid rgba(128, 128, 128, 0.188);
-  border-radius: 10px;
-  background: #1c1f26;
-  color: #e6e8eb;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6);
 }
 
-.ef-modal-estorno {
-  width: min(520px, 100%);
+.ef-camada-estorno {
+  z-index: 1010;
 }
 
-.ef-modal h2 {
-  margin: 0;
-  color: #f1f1f1;
-  font-size: 1.2rem;
-}
-
-.ef-topo {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.ef-topo p {
-  margin: 4px 0 0;
-  color: #a6adb7;
-}
-
-.ef-fechar {
-  display: inline-flex;
-  padding: 6px;
-  border: 1px solid #39414b;
-  border-radius: 8px;
-  background: transparent;
-  color: #c5cbd3;
-  cursor: pointer;
-}
-
-.ef-filtros {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px;
-}
-
-.ef-filtros label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: #a6adb7;
-  font-size: 13px;
-}
-
-.ef-filtros input {
-  padding: 7px 10px;
-  border: 1px solid #595e5b56;
-  border-radius: 6px;
-  background: #2a2d33;
-  color: #fff;
-  color-scheme: dark;
-  font: inherit;
-}
-
-.ef-rapidos {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.ef-rapidos button,
-.ef-secundario {
-  padding: 7px 12px;
-  border: 1px solid #39414b;
-  border-radius: 8px;
-  background: transparent;
-  color: #c5cbd3;
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
+.ef-filtros .campo {
+  min-width: 150px;
 }
 
 .ef-info {
   margin: 0;
-  color: #a6adb7;
-  font-size: 14px;
-}
-
-.ef-aviso {
-  margin: 0;
-  padding: 10px 14px;
-  border-radius: 10px;
-  font-size: 14px;
-  line-height: 1.4;
-}
-
-.ef-erro {
-  border: 1px solid rgba(248, 113, 113, 0.45);
-  background: rgba(248, 113, 113, 0.1);
-  color: #fecaca;
-}
-
-.ef-sucesso {
-  border: 1px solid rgba(183, 254, 86, 0.4);
-  background: rgba(183, 254, 86, 0.08);
-  color: #d9fdb0;
-}
-
-.ef-alerta {
-  border: 1px solid rgba(250, 204, 21, 0.45);
-  background: rgba(250, 204, 21, 0.1);
-  color: #fde68a;
 }
 
 .ef-link {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline;
-  cursor: pointer;
+  gap: var(--espaco-1);
+  margin-left: var(--espaco-2);
 }
 
 .ef-saldos {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 28px;
+  gap: var(--espaco-2) 28px;
   margin: 0;
 }
 
@@ -165,94 +37,57 @@
 }
 
 .ef-saldos dt {
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 12px;
 }
 
 .ef-saldos dd {
   margin: 0;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .ef-saldos .ef-devendo {
-  color: #fde68a;
+  color: var(--cor-perigo);
 }
 
 .ef-resumo-estorno {
-  gap: 8px 20px;
+  gap: var(--espaco-2) 20px;
 }
 
-.ef-tabela-wrap {
-  overflow-x: auto;
-}
-
-.ef-tabela {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: auto;
-  font-size: 14px;
-}
-
-.ef-tabela th,
 .ef-tabela td {
-  padding: 9px 10px;
-  border-top: 1px solid #2a2f36;
-  text-align: left;
   vertical-align: top;
 }
 
-.ef-tabela th {
-  color: #a6adb7;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.ef-tabela .ef-num {
-  text-align: right;
-  white-space: nowrap;
-}
-
 .ef-tabela tfoot td {
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-style: italic;
 }
 
 .ef-tipo {
   display: inline-block;
   margin-right: 6px;
-  font-weight: 600;
-}
-
-.ef-tipo-venda {
-  color: #fde68a;
-}
-
-.ef-tipo-recebimento {
-  color: #b7fe56;
-}
-
-.ef-tipo-devolucao {
-  color: #93c5fd;
-}
-
-.ef-id {
-  color: #8b929c;
-  font-size: 12px;
-}
-
-.ef-selo-cancelado {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: rgba(248, 113, 113, 0.15);
-  color: #fca5a5;
-  font-size: 11px;
   font-weight: 700;
 }
 
-.ef-cancelada td {
-  color: #8b929c;
+.ef-tipo-venda {
+  color: var(--cor-alerta);
+}
+
+.ef-tipo-recebimento {
+  color: var(--cor-sucesso);
+}
+
+.ef-tipo-devolucao {
+  color: var(--cor-texto);
+}
+
+.ef-id {
+  color: var(--cor-texto-suave);
+  font-size: 12px;
+}
+
+.ef-selo {
+  margin-left: 6px;
 }
 
 .ef-riscado {
@@ -260,105 +95,29 @@
 }
 
 .ef-detalhes {
-  color: #c5cbd3;
+  color: var(--cor-texto);
 }
 
 .ef-descricao {
   display: block;
   margin-top: 2px;
-  color: #8b929c;
+  color: var(--cor-texto-suave);
   font-size: 12px;
-}
-
-.ef-acao {
-  white-space: nowrap;
-}
-
-.ef-estornar {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 5px 10px;
-  border: 1px solid rgba(248, 113, 113, 0.5);
-  border-radius: 8px;
-  background: transparent;
-  color: #fca5a5;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
 }
 
 .ef-sem-estorno {
   display: inline-block;
   max-width: 180px;
-  color: #8b929c;
+  color: var(--cor-texto-suave);
   font-size: 11px;
   white-space: normal;
 }
 
-.ef-oculto {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-}
-
-.ef-campo {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: #c5cbd3;
-  font-size: 14px;
-}
-
-.ef-campo textarea {
-  padding: 10px;
-  border: 1px solid #595e5b56;
-  border-radius: 6px;
-  background: #2a2d33;
-  color: #fff;
-  font: inherit;
-  resize: vertical;
-}
-
 .ef-contador {
   align-self: flex-end;
-  color: #8b929c;
-  font-size: 12px;
 }
 
 .ef-confirmar {
-  display: flex;
   align-items: flex-start;
-  gap: 8px;
-  color: #e6e8eb;
-  font-size: 14px;
-}
-
-.ef-erro-campo {
-  color: #fca5a5;
-}
-
-.ef-botoes {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-}
-
-.ef-perigo {
-  padding: 8px 14px;
-  border: 0;
-  border-radius: 8px;
-  background: #dc2626;
-  color: #fff;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.ef-perigo:disabled,
-.ef-secundario:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  min-height: 0;
 }

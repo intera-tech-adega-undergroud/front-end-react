@@ -55,8 +55,6 @@ function App() {
             element={
               <SystemLayout
                 onLogout={handleLogout}
-                nomeUsuario="Junior"
-                cargoUsuario="Gerente"
                 avatarUsuario={avatarPadrao}
               />
             }
@@ -85,7 +83,7 @@ function App() {
             <Route element={<PermissionRoute permissao="estoque_historico" />}>
               <Route path="/historico-estoque" element={<HistoricoEstoquePage />} />
             </Route>
-            <Route path="/perfil" element={<PerfilPage nomeUsuario="Junior" cargoUsuario="Gerente" avatarSrc={avatarPadrao} />} />
+            <Route path="/perfil" element={<PerfilPage avatarSrc={avatarPadrao} />} />
           </Route>
         </Route>
 

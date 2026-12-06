@@ -1,0 +1,750 @@
+/*
+ * Componentes base reutilizáveis (CSS global). Usam só os tokens de tokens.css.
+ * Telas migradas: Produtos, Registro Fiado, Caixas (+ aviso do PDV) e Perfil.
+ *
+ * Observação: algumas folhas antigas ainda têm regras globais por tipo (button, table, th, td, p) que valem para
+ * a aplicação toda. Por isso os componentes abaixo definem padding, margem, fundo e borda explicitamente.
+ * A classe .btn sozinha não estiliza nada (Colaboradores usa ".btn" com outro visual): o estilo vem das
+ * variantes .btn-primario, .btn-secundario, .btn-perigo, .btn-perigo-suave e .btn-icone.
+ */
+
+/* ---------- Página ---------- */
+.pagina {
+  min-height: calc(100vh - var(--altura-header));
+  /* Centraliza o conteúdo pelo padding (não por margin nos filhos, que regras de tela sobrescrevem). */
+  padding: var(--espaco-5) max(var(--espaco-5), calc((100% - var(--largura-max)) / 2));
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+  background: var(--cor-fundo);
+  color: var(--cor-texto);
+  color-scheme: dark; /* barras de rolagem e controles nativos escuros */
+  font-family: var(--fonte);
+  font-size: var(--fonte-base);
+}
+
+.cabecalho-pagina {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--espaco-4);
+}
+
+.cabecalho-pagina h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 1.2;
+}
+
+.cabecalho-pagina p {
+  margin: var(--espaco-2) 0 0;
+  max-width: 680px;
+  color: var(--cor-texto-suave);
+  line-height: 1.45;
+}
+
+.cabecalho-pagina-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espaco-2);
+}
+
+/* ---------- Cartão ---------- */
+.cartao {
+  padding: var(--espaco-4);
+  background: var(--cor-superficie);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+}
+
+.cartao-titulo {
+  margin: 0 0 var(--espaco-3);
+  font-size: 16px;
+}
+
+/* ---------- Botões ---------- */
+:is(.btn-primario, .btn-secundario, .btn-perigo, .btn-perigo-suave, .btn-icone) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espaco-2);
+  min-height: 38px;
+  margin: 0;
+  padding: var(--espaco-2) var(--espaco-4);
+  border: 1px solid transparent;
+  border-radius: var(--raio-campo);
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-primario {
+  background: var(--cor-marca);
+  color: var(--cor-texto-sobre-marca);
+}
+
+.btn-primario:hover:not(:disabled) {
+  background: var(--cor-marca-hover);
+}
+
+.btn-secundario {
+  background: transparent;
+  border-color: var(--cor-borda);
+  color: var(--cor-texto);
+}
+
+.btn-secundario:hover:not(:disabled) {
+  background: var(--cor-superficie-2);
+  border-color: var(--cor-texto-suave);
+}
+
+.btn-perigo {
+  background: var(--cor-perigo);
+  color: var(--cor-texto-sobre-marca);
+}
+
+.btn-perigo:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.btn-perigo-suave {
+  background: transparent;
+  border-color: rgba(248, 113, 113, 0.5);
+  color: var(--cor-perigo);
+}
+
+.btn-perigo-suave:hover:not(:disabled) {
+  background: var(--cor-perigo-fundo);
+}
+
+.btn-icone {
+  width: 34px;
+  min-height: 34px;
+  padding: 0;
+  background: transparent;
+  border-color: var(--cor-borda);
+  color: var(--cor-texto-suave);
+}
+
+.btn-icone:hover:not(:disabled) {
+  background: var(--cor-superficie-2);
+  color: var(--cor-texto);
+}
+
+.btn-icone.btn-icone-perigo:hover:not(:disabled) {
+  border-color: rgba(248, 113, 113, 0.5);
+  background: var(--cor-perigo-fundo);
+  color: var(--cor-perigo);
+}
+
+.btn-icone.btn-icone-marca:hover:not(:disabled) {
+  border-color: var(--cor-marca);
+  color: var(--cor-marca);
+}
+
+:is(.btn-primario, .btn-secundario, .btn-perigo, .btn-perigo-suave, .btn-icone):disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* O CSS legado tem "button:hover { background: #3a3e45 }" global: mantém o fundo de cada variante. */
+.btn-primario:disabled:hover { background: var(--cor-marca); }
+.btn-perigo:disabled:hover { background: var(--cor-perigo); }
+:is(.btn-secundario, .btn-perigo-suave, .btn-icone):disabled:hover { background: transparent; }
+.paginacao button:disabled:hover { background: transparent; }
+
+.btn-pequeno {
+  min-height: 32px;
+  padding: var(--espaco-1) var(--espaco-3);
+  font-size: var(--fonte-pequena);
+}
+
+.pagina .link-acao,
+.modal .link-acao {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cor-marca);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.pagina .link-acao:hover,
+.modal .link-acao:hover {
+  background: none;
+  color: var(--cor-marca-hover);
+}
+
+/* Grupo de ações (botões lado a lado) */
+.grupo-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espaco-2);
+}
+
+/* ---------- Campos ---------- */
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  color: var(--cor-texto-suave);
+  font-size: var(--fonte-pequena);
+  font-weight: 600;
+}
+
+.campo :is(input, select, textarea) {
+  width: 100%;
+  min-height: 38px;
+  margin: 0;
+  padding: var(--espaco-2) var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-campo);
+  background: var(--cor-superficie-2);
+  color: var(--cor-texto);
+  color-scheme: dark;
+  font: inherit;
+  font-size: var(--fonte-base);
+  font-weight: 400;
+  box-sizing: border-box;
+}
+
+.campo textarea {
+  resize: vertical;
+}
+
+.campo :is(input, select, textarea)::placeholder {
+  color: var(--cor-texto-suave);
+  opacity: 0.75;
+}
+
+.campo :is(input, select, textarea):disabled {
+  background: var(--cor-superficie-2);
+  color: var(--cor-texto-suave);
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.campo :is(input, select, textarea)[aria-invalid="true"] {
+  border-color: var(--cor-perigo);
+}
+
+.campo-dica,
+.campo-erro,
+.campo-aviso {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.campo-dica {
+  color: var(--cor-texto-suave);
+}
+
+.campo-erro {
+  color: var(--cor-perigo);
+}
+
+/* Aviso que não bloqueia o envio (ex.: custo acima do preço de venda) */
+.campo-aviso {
+  color: var(--cor-alerta);
+}
+
+.campo-obrigatorio {
+  color: var(--cor-perigo);
+}
+
+/* Checkbox / rádio com texto ao lado */
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espaco-2);
+  min-height: 38px;
+  color: var(--cor-texto);
+  font-size: var(--fonte-base);
+  cursor: pointer;
+}
+
+.check input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--cor-marca);
+}
+
+/* Grade de campos (2 colunas; 1 abaixo de 560px) */
+.grade-campos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--espaco-3) var(--espaco-4);
+}
+
+.grade-campos .campo-inteiro {
+  grid-column: 1 / -1;
+}
+
+/* Barra de filtros em linha */
+.filtros-linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--espaco-3);
+}
+
+.filtros-linha .campo {
+  min-width: 180px;
+}
+
+.filtros-linha-contagem {
+  margin-left: auto;
+  align-self: center;
+  color: var(--cor-texto-suave);
+  font-size: var(--fonte-pequena);
+}
+
+/* Controle segmentado (ex.: Todos / Em aberto / Pagos) */
+.segmentado {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-campo);
+  background: var(--cor-superficie);
+}
+
+.segmentado button {
+  margin: 0;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--cor-texto-suave);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmentado button:hover {
+  background: transparent;
+  color: var(--cor-texto);
+}
+
+.segmentado button.ativo,
+.segmentado button[aria-pressed="true"] {
+  background: var(--cor-superficie-2);
+  color: var(--cor-texto);
+}
+
+/* ---------- Tabela ---------- */
+.tabela-wrap {
+  overflow: auto;
+  background: var(--cor-superficie);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+}
+
+.tabela {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: transparent;
+  font-size: var(--fonte-base);
+}
+
+.tabela th,
+.tabela td {
+  padding: var(--espaco-3) var(--espaco-4);
+  border: 0;
+  border-bottom: 1px solid var(--cor-borda);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.tabela th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--cor-superficie-2);
+  color: var(--cor-texto-suave);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.tabela tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.tabela tbody tr:hover td {
+  background: var(--cor-superficie-2);
+}
+
+.tabela .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabela .acoes {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.tabela td.acoes .grupo-acoes {
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+
+.tabela tr.linha-esmaecida td {
+  opacity: 0.6;
+}
+
+.tabela tr.linha-esmaecida:hover td {
+  opacity: 0.85;
+}
+
+/* ---------- Selo (status) ---------- */
+.selo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espaco-1);
+  padding: 2px 10px;
+  border-radius: var(--raio-pilula);
+  background: var(--cor-superficie-2);
+  color: var(--cor-texto-suave);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.selo-sucesso {
+  background: var(--cor-sucesso-fundo);
+  color: var(--cor-sucesso);
+}
+
+.selo-alerta {
+  background: var(--cor-alerta-fundo);
+  color: var(--cor-alerta);
+}
+
+.selo-perigo {
+  background: var(--cor-perigo-fundo);
+  color: var(--cor-perigo);
+}
+
+.selo-marca {
+  background: var(--cor-marca-fundo);
+  color: var(--cor-marca);
+}
+
+/* Cores de texto por estado */
+.texto-sucesso { color: var(--cor-sucesso); }
+.texto-alerta { color: var(--cor-alerta); }
+.texto-perigo { color: var(--cor-perigo); }
+.texto-suave { color: var(--cor-texto-suave); }
+
+/* ---------- Aviso (faixa de mensagem dentro da página ou do modal) ---------- */
+.aviso {
+  margin: 0;
+  padding: var(--espaco-3) var(--espaco-4);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-campo);
+  background: var(--cor-superficie-2);
+  color: var(--cor-texto);
+  font-size: var(--fonte-base);
+  line-height: 1.45;
+}
+
+.aviso-sucesso {
+  border-color: rgba(74, 222, 128, 0.45);
+  background: var(--cor-sucesso-fundo);
+}
+
+.aviso-alerta {
+  border-color: rgba(253, 230, 138, 0.45);
+  background: var(--cor-alerta-fundo);
+  color: var(--cor-alerta);
+}
+
+.aviso-perigo {
+  border-color: rgba(248, 113, 113, 0.5);
+  background: var(--cor-perigo-fundo);
+}
+
+.aviso a {
+  color: var(--cor-marca);
+  font-weight: 700;
+}
+
+/* ---------- Estado vazio / erro (mesmo componente) ---------- */
+.estado {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espaco-2);
+  min-height: 180px;
+  padding: var(--espaco-5) var(--espaco-4);
+  text-align: center;
+  color: var(--cor-texto-suave);
+}
+
+.estado-icone {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--cor-superficie-2);
+  color: var(--cor-texto-suave);
+}
+
+.estado-icone img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+
+.estado h2 {
+  margin: 0;
+  color: var(--cor-texto);
+  font-size: 17px;
+}
+
+.estado p {
+  max-width: 520px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.estado-erro .estado-icone {
+  background: var(--cor-perigo-fundo);
+  color: var(--cor-perigo);
+}
+
+/* ---------- Paginação ---------- */
+.paginacao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espaco-2);
+}
+
+.paginacao button {
+  min-width: 36px;
+  min-height: 34px;
+  margin: 0;
+  padding: var(--espaco-1) var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-campo);
+  background: transparent;
+  color: var(--cor-texto);
+  font: inherit;
+  cursor: pointer;
+}
+
+.paginacao button:hover:not(:disabled) {
+  background: var(--cor-superficie-2);
+}
+
+.paginacao button[aria-current="page"],
+.paginacao button.ativa {
+  border-color: var(--cor-marca);
+  background: var(--cor-marca);
+  color: var(--cor-texto-sobre-marca);
+  font-weight: 700;
+}
+
+.paginacao button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ---------- Modal ---------- */
+.modal-camada {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--espaco-4);
+  background: var(--cor-sobreposicao);
+}
+
+.modal {
+  /* Anula regras antigas (BotaoCobrar.css tinha um .modal posicionado). */
+  position: relative;
+  margin: 0;
+  width: min(520px, 100%);
+  max-height: calc(100vh - 2 * var(--espaco-4));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+  padding: var(--espaco-5);
+  box-sizing: border-box;
+  background: var(--cor-superficie);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra);
+  color: var(--cor-texto);
+  font-family: var(--fonte);
+  font-size: var(--fonte-base);
+}
+
+.modal-largo {
+  width: min(760px, 100%);
+}
+
+.modal-cabecalho {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--espaco-3);
+}
+
+.modal-titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-2);
+  margin: 0;
+  color: var(--cor-texto);
+  font-size: 18px;
+}
+
+.modal-subtitulo {
+  margin: var(--espaco-1) 0 0;
+  color: var(--cor-texto-suave);
+  font-size: var(--fonte-pequena);
+  line-height: 1.45;
+}
+
+.modal-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--espaco-2);
+  padding-top: var(--espaco-2);
+}
+
+/* ---------- Toast (mensagem flutuante) ---------- */
+.toast {
+  position: fixed;
+  right: var(--espaco-5);
+  bottom: var(--espaco-5);
+  z-index: 1100;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espaco-3);
+  max-width: min(420px, calc(100vw - 2 * var(--espaco-4)));
+  padding: var(--espaco-3) var(--espaco-4);
+  border: 1px solid var(--cor-borda);
+  border-left-width: 4px;
+  border-radius: var(--raio-campo);
+  background: var(--cor-superficie-2);
+  box-shadow: var(--sombra);
+  color: var(--cor-texto);
+  font-family: var(--fonte);
+  font-size: var(--fonte-base);
+  line-height: 1.45;
+}
+
+.toast-sucesso { border-left-color: var(--cor-sucesso); }
+.toast-erro { border-left-color: var(--cor-perigo); }
+.toast-info { border-left-color: var(--cor-texto-suave); }
+
+.toast-fechar {
+  margin: 0 0 0 auto;
+  padding: 0 var(--espaco-1);
+  border: 0;
+  background: transparent;
+  color: var(--cor-texto-suave);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.toast-fechar:hover {
+  background: transparent;
+  color: var(--cor-texto);
+}
+
+/* ---------- Foco visível ---------- */
+:is(.btn, .btn-primario, .btn-secundario, .btn-perigo, .btn-perigo-suave, .btn-icone, .link-acao,
+  .toast-fechar, .segmentado button, .paginacao button, .check input):focus-visible,
+.campo :is(input, select, textarea):focus-visible,
+.modal :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--cor-marca);
+  outline-offset: 2px;
+}
+
+.campo :is(input, select, textarea):focus {
+  border-color: var(--cor-marca);
+}
+
+/* Texto só para leitores de tela */
+.somente-leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Responsivo ---------- */
+@media (max-width: 700px) {
+  .pagina {
+    padding: var(--espaco-4);
+  }
+
+  .cabecalho-pagina {
+    align-items: stretch;
+  }
+
+  .cabecalho-pagina h1 {
+    font-size: 22px;
+  }
+
+  .filtros-linha .campo {
+    min-width: 0;
+    flex: 1 1 140px;
+  }
+
+  .filtros-linha-contagem {
+    margin-left: 0;
+  }
+
+  .toast {
+    right: var(--espaco-4);
+    bottom: var(--espaco-4);
+  }
+}
+
+@media (max-width: 560px) {
+  .grade-campos {
+    grid-template-columns: 1fr;
+  }
+
+  .modal {
+    padding: var(--espaco-4);
+  }
+
+  .modal-acoes > * {
+    flex: 1 1 auto;
+  }
+}

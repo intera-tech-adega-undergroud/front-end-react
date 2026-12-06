@@ -616,7 +616,7 @@ function VendasPage() {
       </section>
 
       {!carregandoCaixas && caixasAbertos.length === 0 && (
-        <div className="pdv-caixa-aviso" role="alert">
+        <div className="aviso aviso-alerta pdv-caixa-aviso" role="alert">
           Nenhum caixa aberto: não é possível finalizar vendas.{" "}
           {podeAbrirCaixa
             ? <Link to="/caixas">Abrir um caixa</Link>

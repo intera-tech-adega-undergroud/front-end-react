@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import api from '../services/api'
 import { temPermissao } from '../utils/permissoes'
 import './DetalheVenda.css'
@@ -481,19 +481,32 @@ function DevolverItens({ venda, onDevolvida, onVoltar }) {
   const [erro, setErro] = useState('')
   // { [idProduto]: aviso } dos itens recusados com retornaEstoque=true (409 do item 15).
   const [semRetorno, setSemRetorno] = useState({})
+  const [tentouMotivo, setTentouMotivo] = useState(false)
+  const campoMotivo = useRef(null)
   const caixas = useCaixasAbertos(true)
+
+  // Sugestão proporcional ao que foi pago: qtd × preço unitário cobrado × (total pago ÷ subtotal), para levar o
+  // desconto manual sobre o total; nunca acima do total pago; 2 casas. Ex.: subtotal 9,99 e total 8,99 → 8,99.
+  const subtotalVenda = Number(venda.subtotal ?? 0)
+  const totalPago = venda.total == null ? null : Number(venda.total)
+  const proporcaoPaga = totalPago != null && subtotalVenda > 0 ? totalPago / subtotalVenda : 1
+  function valorSugerido(quantidade, precoUnitario) {
+    let sugestao = Math.round(quantidade * Number(precoUnitario ?? 0) * proporcaoPaga * 100)
+    if (totalPago != null) sugestao = Math.min(sugestao, centavos(totalPago))
+    return (Math.max(0, sugestao) / 100).toFixed(2)
+  }
 
   function alterarQuantidade(item, texto) {
     setLinhas((atual) => {
       const linha = atual[item.idProduto]
       const quantidade = texto === '' ? '' : String(Math.min(Math.max(0, Math.trunc(Number(texto))), item.quantidade))
-      // Valor sugerido = quantidade × preço unitário COBRADO (já com promoção; não o precoCheio), até a pessoa
-      // editar o valor.
+      // Valor sugerido (ver valorSugerido) sobre o preço unitário COBRADO (já com promoção; não o precoCheio),
+      // até a pessoa editar o valor.
       const valor = linha.valorEditado
         ? linha.valor
         : quantidade === '' || Number(quantidade) === 0
           ? ''
-          : (Number(quantidade) * Number(item.precoUnitario ?? 0)).toFixed(2)
+          : valorSugerido(Number(quantidade), item.precoUnitario)
       return { ...atual, [item.idProduto]: { ...linha, quantidade, valor } }
     })
   }
@@ -514,6 +527,11 @@ function DevolverItens({ venda, onDevolvida, onVoltar }) {
 
   async function confirmar(evento) {
     evento.preventDefault()
+    if (motivo.trim() === '') {
+      setTentouMotivo(true)
+      campoMotivo.current?.focus()
+      return
+    }
     setEnviando(true)
     setErro('')
     try {
@@ -554,8 +572,9 @@ function DevolverItens({ venda, onDevolvida, onVoltar }) {
       <p className="dv-nota">
         A venda continua concluída. Informe a quantidade devolvida de cada item, o valor reembolsado e se o
         item volta ao estoque. Quantidades já devolvidas antes são conferidas pelo sistema.
-        {' '}O valor sugerido é a quantidade × o preço unitário cobrado (já com promoção).
-        {temDesconto && ' Esta venda também teve desconto manual sobre o total: ajuste o valor se precisar.'}
+        {' '}O valor sugerido é a quantidade × o preço unitário cobrado (já com promoção)
+        {temDesconto ? ', na proporção do total pago (o desconto manual da venda entra no reembolso)' : ''}, sem passar
+        do total pago. Ajuste o valor se precisar.
       </p>
 
       <div className="dv-tabela-wrap">
@@ -654,14 +673,20 @@ function DevolverItens({ venda, onDevolvida, onVoltar }) {
       />
 
       <label className="dv-campo">
-        Motivo
+        <span>Motivo <span className="dv-obrigatorio" aria-hidden="true">*</span></span>
         <textarea
-          required
+          ref={campoMotivo}
+          aria-required="true"
+          aria-invalid={tentouMotivo && motivo.trim() === '' ? 'true' : undefined}
+          aria-describedby={tentouMotivo && motivo.trim() === '' ? 'dv-motivo-erro' : undefined}
           maxLength="255"
           rows="2"
           value={motivo}
           onChange={(evento) => setMotivo(evento.target.value)}
         />
+        {tentouMotivo && motivo.trim() === '' && (
+          <small id="dv-motivo-erro" className="dv-campo-erro" role="alert">Informe o motivo da devolução.</small>
+        )}
       </label>
 
       {erro && <p className="dv-erro" role="alert">{erro}</p>}
@@ -674,7 +699,7 @@ function DevolverItens({ venda, onDevolvida, onVoltar }) {
           type="submit"
           className="dv-btn-primario"
           disabled={enviando || selecionados.length === 0 || valorInvalido || !formaReembolso
-            || !caixas.efetivo || motivo.trim() === ''}
+            || !caixas.efetivo}
         >
           {enviando ? 'Registrando…' : 'Registrar devolução'}
         </button>

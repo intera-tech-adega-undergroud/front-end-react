@@ -5,8 +5,8 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  background: #0f1115;
-  color: #e8eaed;
+  background: var(--cor-fundo);
+  color: var(--cor-texto);
   font-family: Arial, Helvetica, sans-serif;
 }
 
@@ -32,9 +32,9 @@
 .db-grupo {
   display: inline-flex;
   padding: 3px;
-  border: 1px solid #262c33;
+  border: 1px solid var(--cor-borda);
   border-radius: 10px;
-  background: #16181d;
+  background: var(--cor-superficie);
 }
 
 .db-segmento {
@@ -42,7 +42,7 @@
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -50,12 +50,12 @@
 }
 
 .db-segmento:hover:not(:disabled) {
-  color: #e8eaed;
+  color: var(--cor-texto);
 }
 
 .db-segmento.ativo {
   background: #262c33;
-  color: #ffffff;
+  color: var(--cor-texto);
 }
 
 .db-segmento:disabled {
@@ -72,11 +72,11 @@
 .db-caixa select,
 .db-datas input {
   padding: 8px 12px;
-  border: 1px solid #39414b;
+  border: 1px solid var(--cor-borda);
   border-radius: 8px;
   outline: none;
   background: #303740;
-  color: #ffffff;
+  color: var(--cor-texto);
   font: inherit;
   font-size: 13px;
   color-scheme: dark;
@@ -88,7 +88,7 @@
 
 .db-caixa select:focus,
 .db-datas input:focus {
-  border-color: #4ade80;
+  border-color: var(--cor-marca);
 }
 
 .db-datas {
@@ -102,7 +102,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
   font-size: 12px;
 }
 
@@ -110,14 +110,14 @@
   padding: 8px 16px;
   border: 0;
   border-radius: 8px;
-  background: #4ade80;
-  color: #08130c;
+  background: var(--cor-marca);
+  color: var(--cor-texto-sobre-marca);
   font-weight: 700;
   cursor: pointer;
 }
 
 .db-erro-inline {
-  color: #f87171;
+  color: var(--cor-perigo);
   font-size: 13px;
   align-self: center;
 }
@@ -129,7 +129,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #4ade80;
+  color: var(--cor-marca);
   font: inherit;
   font-size: 13px;
   text-decoration: none;
@@ -149,15 +149,15 @@
 .db-faixa {
   margin: 0;
   padding: 9px 14px;
-  border-left: 4px solid #4ade80;
+  border-left: 4px solid var(--cor-marca);
   border-radius: 8px;
   background: rgba(74, 222, 128, 0.07);
   font-size: 14px;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
 }
 
 .db-faixa strong {
-  color: #ffffff;
+  color: var(--cor-texto);
   letter-spacing: 0.3px;
 }
 
@@ -167,7 +167,7 @@
 }
 
 .db-faixa-rotulo {
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
 }
 
 .db-etiqueta-parcial {
@@ -175,7 +175,7 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: rgba(250, 204, 21, 0.14);
-  color: #fde68a;
+  color: var(--cor-alerta);
   font-size: 12px;
   font-weight: 700;
 }
@@ -183,7 +183,7 @@
 .db-info,
 .db-vazio {
   margin: 0;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 14px;
 }
 
@@ -209,14 +209,14 @@
   padding: 16px 18px;
   border: 1px solid rgba(255, 255, 255, 0.05);
   border-radius: 12px;
-  background: #16181d;
+  background: var(--cor-superficie);
   box-sizing: border-box;
   min-width: 0;
 }
 
 .db-card-titulo {
   margin: 0;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 13px;
 }
 
@@ -227,7 +227,7 @@
 }
 
 .db-card-destaque {
-  background: #1e2126;
+  background: var(--cor-superficie-2);
 }
 
 .db-valor-destaque {
@@ -235,7 +235,7 @@
   font-size: 40px;
   font-weight: 700;
   line-height: 1.1;
-  color: #ffffff;
+  color: var(--cor-texto);
   font-variant-numeric: tabular-nums;
 }
 
@@ -253,7 +253,7 @@
 }
 
 .db-linhas-menores dt {
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
 }
 
 .db-linhas-menores dd {
@@ -262,12 +262,13 @@
 }
 
 .db-negativo {
-  color: #fca5a5;
+  color: var(--cor-perigo);
 }
 
 .db-kpis {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* 3 ou 4 cards (o de lucro bruto só aparece quando o back envia o campo) */
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 14px;
 }
 
@@ -279,12 +280,12 @@
 }
 
 .db-valor-alerta {
-  color: #fca5a5;
+  color: var(--cor-perigo);
 }
 
 .db-detalhe {
   margin: 0;
-  color: #8b929c;
+  color: var(--cor-texto-suave);
   font-size: 12px;
 }
 
@@ -309,7 +310,7 @@
 }
 
 .db-bloco-sub {
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 12px;
   font-weight: 400;
 }
@@ -327,7 +328,7 @@
 .db-barras-separadas {
   margin-top: 14px;
   padding-top: 12px;
-  border-top: 1px dashed #39414b;
+  border-top: 1px dashed var(--cor-borda);
 }
 
 .db-barra-texto {
@@ -345,7 +346,7 @@
 }
 
 .db-barra-detalhe {
-  color: #8b929c;
+  color: var(--cor-texto-suave);
   font-size: 11px;
 }
 
@@ -357,7 +358,7 @@
 .db-barra-pct {
   display: inline-block;
   min-width: 48px;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   text-align: right;
 }
 
@@ -371,7 +372,7 @@
 .db-barra-preenchimento {
   height: 100%;
   border-radius: 4px;
-  background: #4ade80;
+  background: var(--cor-sucesso);
 }
 
 /* Fiado: não é dinheiro recebido; textura em vez de cor cheia */
@@ -390,15 +391,15 @@
 
 .db-dica {
   padding: 10px 12px;
-  border: 1px solid #39414b;
+  border: 1px solid var(--cor-borda);
   border-radius: 8px;
-  background: #1e2126;
+  background: var(--cor-superficie-2);
   font-size: 12px;
 }
 
 .db-dica-titulo {
   margin: 0 0 6px;
-  color: #ffffff;
+  color: var(--cor-texto);
   font-weight: 700;
 }
 
@@ -413,7 +414,7 @@
 }
 
 .db-dica dt {
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
 }
 
 .db-dica dd {
@@ -427,7 +428,7 @@
 }
 
 .db-tabela-serie summary {
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   cursor: pointer;
 }
 
@@ -440,12 +441,12 @@
 .db-tabela-serie th,
 .db-tabela-serie td {
   padding: 6px 10px;
-  border-bottom: 1px solid #262c33;
+  border-bottom: 1px solid var(--cor-borda);
   text-align: left;
 }
 
 .db-tabela-serie th {
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-weight: 600;
 }
 
@@ -457,7 +458,7 @@
 /* Reposição */
 .db-resumo-gravidade {
   margin: -6px 0 10px;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 12px;
 }
 
@@ -475,7 +476,7 @@
   align-items: center;
   gap: 10px;
   padding: 8px 0;
-  border-bottom: 1px solid #262c33;
+  border-bottom: 1px solid var(--cor-borda);
   font-size: 13px;
 }
 
@@ -496,7 +497,7 @@
 
 .db-grav-critica {
   background: rgba(248, 113, 113, 0.16);
-  color: #fca5a5;
+  color: var(--cor-perigo);
 }
 
 .db-grav-alta {
@@ -506,7 +507,7 @@
 
 .db-grav-media {
   background: rgba(250, 204, 21, 0.14);
-  color: #fde68a;
+  color: var(--cor-alerta);
 }
 
 .db-repo-nome {
@@ -516,7 +517,7 @@
 }
 
 .db-repo-msg {
-  color: #8b929c;
+  color: var(--cor-texto-suave);
   font-size: 11px;
 }
 
@@ -564,7 +565,7 @@
   align-items: center;
   gap: 12px;
   padding: 8px 0;
-  border-bottom: 1px solid #262c33;
+  border-bottom: 1px solid var(--cor-borda);
   font-size: 13px;
 }
 
@@ -573,7 +574,7 @@
 }
 
 .db-mv-posicao {
-  color: #8b929c;
+  color: var(--cor-texto-suave);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -586,7 +587,7 @@
 }
 
 .db-mv-categoria {
-  color: #8b929c;
+  color: var(--cor-texto-suave);
   font-size: 11px;
 }
 
@@ -603,7 +604,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #4ade80;
+  background: var(--cor-sucesso);
   opacity: 0.6;
 }
 
@@ -616,7 +617,7 @@
 
 .db-mv-valor {
   min-width: 90px;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
 }
 
 /* Vendedores (item 12, desejável): mesmo desenho da lista de mais vendidos */
@@ -640,8 +641,8 @@
 
 .db-vd-cabecalho {
   padding-bottom: 6px;
-  border-bottom: 1px solid #262c33;
-  color: #8b929c;
+  border-bottom: 1px solid var(--cor-borda);
+  color: var(--cor-texto-suave);
   font-size: 11px;
 }
 
@@ -659,7 +660,7 @@
 
 .db-lista-vendedores li {
   padding: 8px 0;
-  border-bottom: 1px solid #262c33;
+  border-bottom: 1px solid var(--cor-borda);
   font-size: 13px;
 }
 
@@ -673,19 +674,19 @@
   padding: 1px 7px;
   border-radius: 999px;
   background: #262c33;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 10px;
   font-weight: 700;
   vertical-align: middle;
 }
 
 .db-vd-ordenado {
-  color: #e8eaed;
+  color: var(--cor-texto);
   font-weight: 600;
 }
 
 .db-vd-negativo {
-  color: #fca5a5;
+  color: var(--cor-perigo);
 }
 
 /* Rótulos só para leitores de tela (o cabeçalho visual é aria-hidden) */

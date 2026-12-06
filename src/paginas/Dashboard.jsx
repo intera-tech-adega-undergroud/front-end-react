@@ -305,6 +305,7 @@ function PainelVendas({ podeVerReposicao }) {
           <div className="db-kpis">
             <Kpi rotulo="Vendas" valor={inteiro(resumo.quantidadeVendas)} detalhe="concluídas" />
             <Kpi rotulo="Itens vendidos" valor={inteiro(resumo.quantidadeItens)} detalhe="unidades" />
+            {'lucroBrutoEstimado' in resumo && <CardLucroBruto resumo={resumo} />}
             <Kpi
               rotulo="Canceladas"
               valor={inteiro(resumo.quantidadeCanceladas)}
@@ -389,11 +390,40 @@ function CardFaturamento({ resumo }) {
   )
 }
 
-function Kpi({ rotulo, valor, detalhe, destaque = false }) {
+// Lucro bruto estimado (receita − custo cadastrado dos itens vendidos), do /resumo. null = custo não cadastrado
+// em parte dos produtos vendidos: mostra "—" e a cobertura (0–100) que o back informa. Card só aparece se o back
+// já enviar o campo.
+const percentual = (valor) =>
+  `${Number(valor).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`
+
+function CardLucroBruto({ resumo }) {
+  const lucro = resumo.lucroBrutoEstimado
+  const cobertura = resumo.coberturaCusto
+  const temCobertura = cobertura != null && Number.isFinite(Number(cobertura))
+  if (lucro == null) {
+    return (
+      <Kpi
+        rotulo="Lucro bruto estimado"
+        valor="—"
+        detalhe={`Cadastre o custo dos produtos vendidos${temCobertura ? ` (cobertura ${percentual(cobertura)})` : ''}`}
+      />
+    )
+  }
+  return (
+    <Kpi
+      rotulo="Lucro bruto estimado"
+      valor={moeda(lucro)}
+      detalhe={temCobertura ? `cobertura de custo ${percentual(cobertura)}` : 'receita − custo dos itens'}
+      negativo={Number(lucro) < 0}
+    />
+  )
+}
+
+function Kpi({ rotulo, valor, detalhe, destaque = false, negativo = false }) {
   return (
     <article className="db-card db-kpi">
       <p className="db-card-titulo">{rotulo}</p>
-      <p className={`db-valor${destaque ? ' db-valor-alerta' : ''}`}>{valor}</p>
+      <p className={`db-valor${destaque ? ' db-valor-alerta' : ''}${negativo ? ' db-negativo' : ''}`}>{valor}</p>
       <p className="db-detalhe">{detalhe}</p>
     </article>
   )

@@ -1,92 +1,95 @@
-/* Cobrar fiado (D-T): complementa o visual de RegistroFiado.css (modal-box, modal-input-group). */
-.modal-input-group select {
-  background: #2a2d33;
-  border: 1px solid #595e5b56;
-  border-radius: 5px;
-  color: #ffffff;
-  padding: 10px;
-  outline: none;
-  font: inherit;
+/* Cobrar fiado (D-T): moldura .modal, .campo, .aviso e botões vêm de estilos/componentes.css. */
+.cf-resumo p {
+  margin: 0 0 var(--espaco-1);
+  color: var(--cor-texto);
 }
 
-.modal-input-group input:disabled,
-.modal-input-group select:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.cf-compras {
+  padding: var(--espaco-3) var(--espaco-4);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-campo);
+  background: var(--cor-superficie-2);
+}
+
+.cf-compras h3 {
+  margin: 0 0 var(--espaco-2);
+  font-size: 14px;
+}
+
+.cf-compras ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cf-compras li {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--espaco-2) 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.cf-compras li:last-child {
+  border-bottom: 0;
+}
+
+.cf-campos {
+  display: grid;
+  gap: var(--espaco-3);
 }
 
 .cf-contador {
   align-self: flex-end;
-  color: #8b929c;
+  color: var(--cor-texto-suave);
   font-size: 12px;
+  font-weight: 400;
 }
 
 .cf-info {
-  margin: 0 0 14px;
-  color: #a6adb7;
-  font-size: 13px;
-}
-
-.cf-aviso {
-  margin: 0 0 16px;
-  padding: 10px 14px;
-  border: 1px solid rgba(250, 204, 21, 0.45);
-  border-radius: 10px;
-  background: rgba(250, 204, 21, 0.1);
-  color: #fde68a;
-  font-size: 14px;
-  line-height: 1.4;
-}
-
-.cf-aviso a {
-  color: #b7fe56;
-  font-weight: 700;
+  margin: 0;
+  color: var(--cor-texto-suave);
+  font-size: var(--fonte-pequena);
 }
 
 .cf-link {
+  margin: 0;
   padding: 0;
   border: 0;
   background: none;
-  color: #c5cbd3;
+  color: var(--cor-texto);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
 }
 
-.modal-actions .btn-salvar:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 .cf-comprovante {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin: 0 0 16px;
+  gap: var(--espaco-2);
+  margin: 0;
 }
 
 .cf-comprovante div {
   display: flex;
   justify-content: space-between;
-  gap: 16px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #2a2f36;
-  font-size: 14px;
+  gap: var(--espaco-4);
+  padding-bottom: var(--espaco-2);
+  border-bottom: 1px solid var(--cor-borda);
 }
 
 .cf-comprovante dt {
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
 }
 
 .cf-comprovante dd {
   margin: 0;
-  color: #e8eaed;
+  color: var(--cor-texto);
   text-align: right;
   overflow-wrap: anywhere;
 }
 
 .cf-comprovante .cf-destaque {
-  color: #b7fe56;
+  color: var(--cor-marca);
   font-weight: 700;
 }
 
@@ -95,10 +98,10 @@
 }
 
 .cf-quitado {
-  margin-left: 8px;
+  margin-left: var(--espaco-2);
   padding: 1px 8px;
-  border-radius: 999px;
-  background: rgba(74, 222, 128, 0.14);
-  color: #86efac;
+  border-radius: var(--raio-pilula);
+  background: var(--cor-sucesso-fundo);
+  color: var(--cor-sucesso);
   font-size: 12px;
 }

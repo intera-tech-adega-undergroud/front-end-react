@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { X } from 'lucide-react'
+import Estado from '../componentes/Estado'
 import api from '../services/api'
 import { temPermissao } from '../utils/permissoes'
 import './Caixas.css'
@@ -38,6 +40,14 @@ const MOVIMENTOS = {
     titulo: 'Entrada adicional',
     texto: 'Dinheiro colocado na gaveta fora de uma venda (ex.: reforço de troco).',
   },
+}
+
+// Diferença do fechamento (contado − esperado): falta = perigo, sobra = alerta, zero = sucesso.
+const classeDiferenca = (diferenca) => {
+  if (diferenca == null) return ''
+  if (diferenca < 0) return 'texto-perigo'
+  if (diferenca > 0) return 'texto-alerta'
+  return 'texto-sucesso'
 }
 
 const ROTULO_MOVIMENTO = {
@@ -165,8 +175,9 @@ function Caixas() {
   }
 
   return (
-    <section className="cx-pagina">
-      <header className="cx-cabecalho">
+    <section className="pagina cx-pagina">
+      <header className="cabecalho-pagina">
+        <div>
         <h1>{podeAbrirFechar ? 'Abrir e fechar caixa' : 'Caixas abertos'}</h1>
         <p>
           {podeAbrirFechar
@@ -174,21 +185,28 @@ function Caixas() {
               + 'A frente de caixa pede para escolher em qual vender.'
             : 'Registre sangrias e entradas adicionais nos caixas abertos.'}
         </p>
+        </div>
       </header>
 
-      {aviso && <div className={`cx-aviso cx-${aviso.tipo}`}>{aviso.texto}</div>}
+      {aviso && (
+        <div className={`aviso ${aviso.tipo === 'ok' ? 'aviso-sucesso' : 'aviso-perigo'}`} role={aviso.tipo === 'ok' ? 'status' : 'alert'}>
+          {aviso.texto}
+        </div>
+      )}
 
       {resumo && (
         <div className="cx-resumo" role="status">
           <div className="cx-resumo-topo">
             <h2>Caixa de {resumo.responsavel} fechado</h2>
-            <div className="cx-acoes">
+            <div className="grupo-acoes">
               {podeVerRelatorio(resumo) && (
-                <button type="button" className="cx-acao" onClick={() => setIdRelatorio(resumo.id)}>
+                <button type="button" className="btn-secundario btn-pequeno" onClick={() => setIdRelatorio(resumo.id)}>
                   Ver movimentos
                 </button>
               )}
-              <button type="button" className="cx-resumo-fechar" onClick={() => setResumo(null)} aria-label="Ocultar resumo">×</button>
+              <button type="button" className="btn-icone" onClick={() => setResumo(null)} aria-label="Ocultar resumo">
+                <X size={16} aria-hidden="true" />
+              </button>
             </div>
           </div>
           <ResumoCaixa caixa={resumo} />
@@ -196,8 +214,8 @@ function Caixas() {
       )}
 
       {podeAbrirFechar && (!meuCaixa ? (
-        <form className="cx-form" onSubmit={abrirCaixa}>
-          <label>
+        <form className="cartao cx-form" onSubmit={abrirCaixa}>
+          <label className="campo">
             Fundo inicial (troco) em R$
             <input
               type="number"
@@ -209,60 +227,54 @@ function Caixas() {
               placeholder="0,00"
             />
           </label>
-          <button type="submit" disabled={enviando || fundoInicial === ''}>Abrir meu caixa</button>
+          <button type="submit" className="btn-primario" disabled={enviando || fundoInicial === ''}>Abrir meu caixa</button>
         </form>
       ) : (
-        <p className="cx-info">Você já tem um caixa aberto. Feche-o para abrir outro.</p>
+        <p className="texto-suave cx-info">Você já tem um caixa aberto. Feche-o para abrir outro.</p>
       ))}
 
-      <div className="cx-tabela-wrap">
-        <table className="cx-tabela">
-          <thead>
-            <tr>
-              <th>Caixa</th>
-              <th>Aberto em</th>
-              <th>Fundo inicial</th>
-              <th>Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {caixas.length === 0 && (
-              <tr><td colSpan="4" className="cx-vazio">Nenhum caixa aberto.</td></tr>
-            )}
-            {caixas.map((caixa) => (
-              <tr key={caixa.id}>
-                <td>Caixa de {caixa.responsavel}{caixa.idResponsavel === idLogado ? ' (você)' : ''}</td>
-                <td>{dataHora(caixa.abertoEm)}</td>
-                <td>{moeda(caixa.fundoInicial)}</td>
-                <td>
-                  <div className="cx-acoes">
-                    {podeVerRelatorio(caixa) && (
-                      <button type="button" className="cx-acao" onClick={() => setIdRelatorio(caixa.id)}>
-                        Relatório
-                      </button>
-                    )}
-                    {podeMovimentar && (
-                      <>
-                        <button type="button" className="cx-acao" onClick={() => abrirModal('sangria', caixa)}>
-                          Sangria
-                        </button>
-                        <button type="button" className="cx-acao" onClick={() => abrirModal('entrada', caixa)}>
-                          Entrada
-                        </button>
-                      </>
-                    )}
-                    {podeAbrirFechar && (
-                      <button type="button" className="cx-fechar" onClick={() => abrirModal('fechar', caixa)}>
-                        Fechar
-                      </button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <section className="cx-abertos" aria-label="Caixas abertos">
+        {caixas.length === 0 ? (
+          <div className="cartao">
+            <Estado titulo="Nenhum caixa aberto." />
+          </div>
+        ) : (
+          caixas.map((caixa) => (
+            <article key={caixa.id} className="cartao cx-cartao">
+              <div className="cx-cartao-topo">
+                <h2>Caixa de {caixa.responsavel}{caixa.idResponsavel === idLogado ? ' (você)' : ''}</h2>
+                <span className="selo selo-sucesso">Aberto</span>
+              </div>
+              <dl className="cx-cartao-dados">
+                <div><dt>Fundo inicial</dt><dd>{moeda(caixa.fundoInicial)}</dd></div>
+                <div><dt>Aberto em</dt><dd>{dataHora(caixa.abertoEm)}</dd></div>
+              </dl>
+              <div className="grupo-acoes cx-cartao-acoes">
+                {podeVerRelatorio(caixa) && (
+                  <button type="button" className="btn-secundario btn-pequeno" onClick={() => setIdRelatorio(caixa.id)}>
+                    Relatório
+                  </button>
+                )}
+                {podeMovimentar && (
+                  <>
+                    <button type="button" className="btn-secundario btn-pequeno" onClick={() => abrirModal('sangria', caixa)}>
+                      Sangria
+                    </button>
+                    <button type="button" className="btn-secundario btn-pequeno" onClick={() => abrirModal('entrada', caixa)}>
+                      Entrada
+                    </button>
+                  </>
+                )}
+                {podeAbrirFechar && (
+                  <button type="button" className="btn-perigo-suave btn-pequeno cx-fechar" onClick={() => abrirModal('fechar', caixa)}>
+                    Fechar
+                  </button>
+                )}
+              </div>
+            </article>
+          ))
+        )}
+      </section>
 
       <CaixasFechados
         versao={versao}
@@ -271,13 +283,13 @@ function Caixas() {
       />
 
       {modal && (
-        <div className="cx-modal-fundo" role="dialog" aria-modal="true" aria-label={tituloDoModal(modal)}>
-          <form className="cx-modal" onSubmit={confirmarModal}>
-            <h2>{tituloDoModal(modal)}</h2>
+        <div className="modal-camada" role="dialog" aria-modal="true" aria-label={tituloDoModal(modal)}>
+          <form className="modal cx-modal" onSubmit={confirmarModal}>
+            <h2 className="modal-titulo">{tituloDoModal(modal)}</h2>
             {modal.tipo === 'fechar' ? (
               <>
-                <p>Conte o dinheiro da gaveta e informe o total. O sistema compara com o esperado.</p>
-                <label>
+                <p className="modal-subtitulo">Conte o dinheiro da gaveta e informe o total. O sistema compara com o esperado.</p>
+                <label className="campo">
                   Valor contado em dinheiro (R$)
                   <input
                     type="number"
@@ -289,7 +301,7 @@ function Caixas() {
                     onChange={(evento) => setValor(evento.target.value)}
                   />
                 </label>
-                <label>
+                <label className="campo">
                   Observação (opcional)
                   <input
                     type="text"
@@ -301,8 +313,8 @@ function Caixas() {
               </>
             ) : (
               <>
-                <p>{MOVIMENTOS[modal.tipo].texto}</p>
-                <label>
+                <p className="modal-subtitulo">{MOVIMENTOS[modal.tipo].texto}</p>
+                <label className="campo">
                   Valor (R$)
                   <input
                     type="number"
@@ -314,7 +326,7 @@ function Caixas() {
                     onChange={(evento) => setValor(evento.target.value)}
                   />
                 </label>
-                <label>
+                <label className="campo">
                   Motivo
                   <input
                     type="text"
@@ -326,11 +338,12 @@ function Caixas() {
                 </label>
               </>
             )}
-            {erroModal && <div className="cx-aviso cx-erro" role="alert">{erroModal}</div>}
-            <div className="cx-modal-acoes">
-              <button type="button" className="cx-cancelar" onClick={() => setModal(null)}>Cancelar</button>
+            {erroModal && <div className="aviso aviso-perigo" role="alert">{erroModal}</div>}
+            <div className="modal-acoes">
+              <button type="button" className="btn-secundario" onClick={() => setModal(null)}>Cancelar</button>
               <button
                 type="submit"
+                className="btn-primario"
                 disabled={enviando || valor === ''
                   || (modal.tipo !== 'fechar' && (Number(valor) <= 0 || texto.trim() === ''))}
               >
@@ -412,13 +425,13 @@ function CaixasFechados({ versao, verTodos, onAbrirRelatorio }) {
       <div className="cx-fechados-topo">
         <div>
           <h2>Caixas fechados</h2>
-          <p className="cx-info">
+          <p className="texto-suave cx-info">
             {verTodos ? 'Todos os caixas, do mais novo para o mais antigo.' : 'Somente os seus caixas.'} A data
             filtra pela abertura do caixa.
           </p>
         </div>
-        <form className="cx-form cx-form-compacto" onSubmit={filtrar}>
-          <label>
+        <form className="filtros-linha cx-form-compacto" onSubmit={filtrar}>
+          <label className="campo">
             Aberto de
             <input
               type="date"
@@ -427,7 +440,7 @@ function CaixasFechados({ versao, verTodos, onAbrirRelatorio }) {
               onChange={(evento) => setRascunho((atual) => ({ ...atual, dataInicio: evento.target.value }))}
             />
           </label>
-          <label>
+          <label className="campo">
             até
             <input
               type="date"
@@ -436,24 +449,24 @@ function CaixasFechados({ versao, verTodos, onAbrirRelatorio }) {
               onChange={(evento) => setRascunho((atual) => ({ ...atual, dataFim: evento.target.value }))}
             />
           </label>
-          <button type="submit">Filtrar</button>
+          <button type="submit" className="btn-secundario">Filtrar</button>
         </form>
       </div>
 
-      {erroFiltro && <div className="cx-aviso cx-erro" role="alert">{erroFiltro}</div>}
-      {!carregando && resultado.erro && <div className="cx-aviso cx-erro" role="alert">{resultado.erro}</div>}
+      {erroFiltro && <div className="aviso aviso-perigo" role="alert">{erroFiltro}</div>}
+      {!carregando && resultado.erro && <div className="aviso aviso-perigo" role="alert">{resultado.erro}</div>}
 
-      <div className="cx-tabela-wrap">
-        <table className="cx-tabela">
+      <div className="tabela-wrap">
+        <table className="tabela">
           <thead>
             <tr>
               <th>Caixa</th>
               <th>Aberto</th>
               <th>Fechado</th>
-              <th className="cx-num">Esperado</th>
-              <th className="cx-num">Contado</th>
-              <th className="cx-num">Diferença</th>
-              <th>Ações</th>
+              <th className="num">Esperado</th>
+              <th className="num">Contado</th>
+              <th className="num">Diferença</th>
+              <th className="acoes">Ações</th>
             </tr>
           </thead>
           <tbody>
@@ -468,13 +481,13 @@ function CaixasFechados({ versao, verTodos, onAbrirRelatorio }) {
                   <td>#{caixa.id} · {caixa.responsavel ?? '—'}</td>
                   <td>{dataHora(caixa.abertoEm)}</td>
                   <td>{dataHora(caixa.fechadoEm)}</td>
-                  <td className="cx-num">{moeda(caixa.valorEsperado)}</td>
-                  <td className="cx-num">{moeda(caixa.valorContado)}</td>
-                  <td className={`cx-num ${!diferenca ? '' : diferenca > 0 ? 'cx-sobra' : 'cx-falta'}`}>
+                  <td className="num">{moeda(caixa.valorEsperado)}</td>
+                  <td className="num">{moeda(caixa.valorContado)}</td>
+                  <td className={`num cx-diferenca ${classeDiferenca(diferenca)}`}>
                     {moeda(caixa.diferenca)}
                   </td>
-                  <td>
-                    <button type="button" className="cx-acao" onClick={() => onAbrirRelatorio(caixa.id)}>
+                  <td className="acoes">
+                    <button type="button" className="btn-secundario btn-pequeno" onClick={() => onAbrirRelatorio(caixa.id)}>
                       Relatório
                     </button>
                   </td>
@@ -485,12 +498,12 @@ function CaixasFechados({ versao, verTodos, onAbrirRelatorio }) {
         </table>
       </div>
 
-      <nav className="cx-paginacao" aria-label="Paginação dos caixas fechados">
-        <button type="button" className="cx-acao" onClick={() => setPagina((atual) => Math.max(0, atual - 1))} disabled={pagina === 0 || carregando}>
+      <nav className="paginacao cx-paginacao" aria-label="Paginação dos caixas fechados">
+        <button type="button" onClick={() => setPagina((atual) => Math.max(0, atual - 1))} disabled={pagina === 0 || carregando}>
           Anterior
         </button>
-        <span>Página {pagina + 1}</span>
-        <button type="button" className="cx-acao" onClick={proxima} disabled={!temProxima}>
+        <span className="texto-suave">Página {pagina + 1}</span>
+        <button type="button" onClick={proxima} disabled={!temProxima}>
           Próxima
         </button>
       </nav>
@@ -527,13 +540,13 @@ function ResumoCaixa({ caixa }) {
 
   return (
     <>
-      <p className="cx-info cx-periodo">
+      <p className="texto-suave cx-periodo">
         Aberto {dataHora(caixa.abertoEm)}{caixa.fechadoEm && ` · fechado ${dataHora(caixa.fechadoEm)}`}
         {aberto && ' · valores parciais'}
       </p>
 
       <div className="cx-resumo-colunas">
-        <section>
+        <section className="cartao cx-resumo-cartao">
           <h3>Dinheiro na gaveta</h3>
           <dl className="cx-conta">
             <div><dt>Fundo inicial</dt><dd>{moeda(caixa.fundoInicial)}</dd></div>
@@ -554,9 +567,9 @@ function ResumoCaixa({ caixa }) {
               <>
                 <div className="cx-conta-total"><dt>= Esperado</dt><dd>{moeda(caixa.valorEsperado)}</dd></div>
                 <div><dt>Contado</dt><dd>{moeda(caixa.valorContado)}</dd></div>
-                <div className="cx-conta-total">
+                <div className="cx-conta-total cx-conta-diferenca">
                   <dt>Diferença</dt>
-                  <dd className={!diferenca ? '' : diferenca > 0 ? 'cx-sobra' : 'cx-falta'}>
+                  <dd className={classeDiferenca(diferenca)}>
                     {moeda(caixa.diferenca)}
                     {diferenca > 0 && ' (sobra)'}
                     {diferenca < 0 && ' (falta)'}
@@ -572,7 +585,7 @@ function ResumoCaixa({ caixa }) {
           )}
         </section>
 
-        <section>
+        <section className="cartao cx-resumo-cartao">
           <h3>Recebimentos</h3>
           <dl className="cx-conta">
             <div><dt>Vendas em dinheiro (na gaveta)</dt><dd>{moeda(caixa.recebimentosDinheiro)}</dd></div>
@@ -601,16 +614,16 @@ function ResumoCaixa({ caixa }) {
             )}
           </dl>
           {pagamentos.length === 0 ? (
-            <p className="cx-info">Nenhuma venda registrada neste caixa.</p>
+            <p className="texto-suave cx-info">Nenhuma venda registrada neste caixa.</p>
           ) : (
-            <table className="cx-tabela cx-tabela-formas">
+            <table className="tabela cx-tabela-formas">
               <caption className="cx-legenda-formas">Vendas por forma (sem recebimentos de fiado)</caption>
               <thead>
                 <tr>
                   <th>Forma</th>
-                  <th className="cx-num">Qtd.</th>
-                  <th className="cx-num">Valor líquido</th>
-                  <th className="cx-num">Troco</th>
+                  <th className="num">Qtd.</th>
+                  <th className="num">Valor líquido</th>
+                  <th className="num">Troco</th>
                 </tr>
               </thead>
               <tbody>
@@ -618,11 +631,11 @@ function ResumoCaixa({ caixa }) {
                   <tr key={pagamento.forma} className={pagamento.geraSaldoDevedor ? 'cx-linha-fiado' : ''}>
                     <td>
                       {pagamento.descricao || pagamento.forma}
-                      {pagamento.geraSaldoDevedor && <span className="cx-etiqueta">não entra no caixa</span>}
+                      {pagamento.geraSaldoDevedor && <span className="selo selo-alerta cx-etiqueta">não entra no caixa</span>}
                     </td>
-                    <td className="cx-num">{pagamento.quantidade ?? '—'}</td>
-                    <td className="cx-num">{moeda(pagamento.valorAplicado)}</td>
-                    <td className="cx-num">{pagamento.dinheiro ? moeda(pagamento.troco) : '—'}</td>
+                    <td className="num">{pagamento.quantidade ?? '—'}</td>
+                    <td className="num">{moeda(pagamento.valorAplicado)}</td>
+                    <td className="num">{pagamento.dinheiro ? moeda(pagamento.troco) : '—'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -667,18 +680,20 @@ function RelatorioCaixa({ idCaixa, onFechar }) {
   const movimentos = relatorio?.movimentos ?? []
 
   return (
-    <div className="cx-modal-fundo" role="dialog" aria-modal="true" aria-label={`Relatório do caixa ${idCaixa}`} onClick={onFechar}>
-      <div className="cx-modal cx-modal-largo" onClick={(evento) => evento.stopPropagation()}>
-        <div className="cx-resumo-topo">
-          <h2>
+    <div className="modal-camada" role="dialog" aria-modal="true" aria-label={`Relatório do caixa ${idCaixa}`} onClick={onFechar}>
+      <div className="modal modal-largo cx-relatorio" onClick={(evento) => evento.stopPropagation()}>
+        <div className="modal-cabecalho">
+          <h2 className="modal-titulo">
             Relatório do caixa
             {relatorio?.caixa?.responsavel ? ` de ${relatorio.caixa.responsavel}` : ` #${idCaixa}`}
           </h2>
-          <button type="button" className="cx-resumo-fechar" onClick={onFechar} aria-label="Fechar">×</button>
+          <button type="button" className="btn-icone" onClick={onFechar} aria-label="Fechar">
+            <X size={16} aria-hidden="true" />
+          </button>
         </div>
 
-        {carregando && <p>Carregando…</p>}
-        {!carregando && resultado.erro && <div className="cx-aviso cx-erro" role="alert">{resultado.erro}</div>}
+        {carregando && <p className="texto-suave">Carregando…</p>}
+        {!carregando && resultado.erro && <div className="aviso aviso-perigo" role="alert">{resultado.erro}</div>}
 
         {relatorio?.caixa && (
           <>
@@ -694,15 +709,15 @@ function RelatorioCaixa({ idCaixa, onFechar }) {
             <section>
               <h3 className="cx-subtitulo">Movimentos (sangrias, entradas e devoluções)</h3>
               {movimentos.length === 0 ? (
-                <p>Nenhum movimento neste caixa.</p>
+                <p className="texto-suave">Nenhum movimento neste caixa.</p>
               ) : (
-                <div className="cx-tabela-wrap">
-                  <table className="cx-tabela cx-tabela-formas">
+                <div className="tabela-wrap">
+                  <table className="tabela cx-tabela-formas">
                     <thead>
                       <tr>
                         <th>Horário</th>
                         <th>Tipo</th>
-                        <th className="cx-num">Valor</th>
+                        <th className="num">Valor</th>
                         <th>Motivo</th>
                         <th>Por</th>
                       </tr>
@@ -715,7 +730,7 @@ function RelatorioCaixa({ idCaixa, onFechar }) {
                             {ROTULO_MOVIMENTO[movimento.tipo] ?? movimento.tipo}
                             {movimento.idEvento != null && ` (venda #${movimento.idEvento})`}
                           </td>
-                          <td className={`cx-num ${movimento.tipo === 'ENTRADA_ADICIONAL' ? 'cx-sobra' : 'cx-falta'}`}>
+                          <td className={`num ${movimento.tipo === 'ENTRADA_ADICIONAL' ? 'texto-sucesso' : 'texto-perigo'}`}>
                             {movimento.tipo === 'ENTRADA_ADICIONAL' ? '+ ' : '− '}{moeda(movimento.valor)}
                           </td>
                           <td>{movimento.motivo || '—'}</td>

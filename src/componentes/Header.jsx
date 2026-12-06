@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../services/api'
 import { temPermissao } from '../utils/permissoes'
+import { usuarioLogado } from '../utils/sessao'
 import { PERMISSOES_REPOSICAO, gravidadeMaisAlta, infoGravidade } from '../utils/gravidade'
 import AcoesReposicao from './AcoesReposicao'
 
@@ -175,12 +176,8 @@ function IconeSino() {
 
 function Header({avatarSrc, onPerfilClick }) {
 
-  // Lidos uma única vez na montagem (estado inicial), sem efeito.
-  const [nomeUsuario] =
-    useState(() => localStorage.getItem('nomeUsuario') || '')
-
-  const [cargoUsuario] =
-    useState(() => localStorage.getItem('cargoUsuario') || '')
+  // Lido uma única vez na montagem (estado inicial), sem efeito. Mesma fonte do Perfil.
+  const [{ nome: nomeUsuario, cargo: cargoUsuario }] = useState(usuarioLogado)
 
   return (
     <header className="app-header">
@@ -203,7 +200,7 @@ function Header({avatarSrc, onPerfilClick }) {
 
         <div className="app-header__user" style={{ cursor: 'pointer' }} onClick={onPerfilClick}>
           <strong className="app-header__name">{nomeUsuario}</strong>
-          <span className="app-header__role">{cargoUsuario}</span>
+          {cargoUsuario && <span className="app-header__role">{cargoUsuario}</span>}
         </div>
       </div>
     </header>

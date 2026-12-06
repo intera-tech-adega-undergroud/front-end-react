@@ -12,6 +12,9 @@ function EmployeesPage() {
 
   const [mostrarSucesso, setMostrarSucesso] = useState(false);
   const [erroForm, setErroForm] = useState("");
+  // Validação do formulário: mensagem junto do botão Salvar e campos destacados até serem corrigidos.
+  const [erroValidacao, setErroValidacao] = useState("");
+  const [camposComErro, setCamposComErro] = useState([]);
 
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [senha, setSenha] = useState("");
@@ -94,6 +97,35 @@ function EmployeesPage() {
     especial: /[!@#$%^&*(),.?":{}|<>]/.test(senha)
   };
 
+  const ROTULOS_CAMPOS = {
+    nome: "Nome",
+    sobrenome: "Sobrenome",
+    cpf: "CPF",
+    email: "E-mail",
+    celular: "Telefone",
+    senha: "Senha",
+  };
+
+  const comErro = (campo) => camposComErro.includes(campo);
+  const propsErro = (campo) => ({
+    "aria-invalid": comErro(campo) ? "true" : undefined,
+    "aria-describedby": comErro(campo) ? "colab-erro-validacao" : undefined,
+  });
+
+  // Ao corrigir um campo, ele sai do destaque; sem campos pendentes, a mensagem some.
+  const corrigido = (campo) => (e) => {
+    if (!comErro(campo) || !String(e.target.value).trim()) return;
+    const restantes = camposComErro.filter((c) => c !== campo);
+    setCamposComErro(restantes);
+    if (restantes.length === 0) setErroValidacao("");
+  };
+
+  const invalidar = (campos, mensagem) => {
+    setCamposComErro(campos);
+    setErroValidacao(mensagem);
+    requestAnimationFrame(() => document.querySelector('.card [aria-invalid="true"]')?.focus());
+  };
+
   const mostrarErro = (mensagem) => {
     setErroForm(mensagem);
 
@@ -111,6 +143,8 @@ function EmployeesPage() {
     e.preventDefault();
 
     setErroForm("");
+    setErroValidacao("");
+    setCamposComErro([]);
 
     const form = e.target;
     const dados = new FormData(form);
@@ -119,13 +153,15 @@ function EmployeesPage() {
     const cpf = dados.get("cpf");
     const telefone = dados.get("celular");
 
-    if (!nome || !sobrenome || !cpf || !email || !telefone || !senha) {
-      mostrarErro("Preencha todos os campos obrigatórios");
+    const valores = { nome, sobrenome, cpf, email: email.trim(), celular: telefone, senha };
+    const faltando = Object.keys(ROTULOS_CAMPOS).filter((campo) => !String(valores[campo] ?? "").trim());
+    if (faltando.length > 0) {
+      invalidar(faltando, `Preencha todos os campos obrigatórios: ${faltando.map((c) => ROTULOS_CAMPOS[c]).join(", ")}.`);
       return;
     }
 
     if (erroEmail) {
-      mostrarErro("Corrija o e-mail antes de continuar");
+      invalidar(["email"], "Corrija o e-mail antes de continuar.");
       return;
     }
 
@@ -136,12 +172,12 @@ function EmployeesPage() {
       requisitosSenha.especial;
 
     if (!senhaValida) {
-      mostrarErro("A senha não atende aos requisitos");
+      invalidar(["senha"], "A senha não atende aos requisitos.");
       return;
     }
 
     if (permissoes.length === 0) {
-      mostrarErro("Selecione pelo menos uma permissão");
+      invalidar(["permissoes"], "Selecione pelo menos uma permissão.");
       return;
     }
 
@@ -241,41 +277,47 @@ function EmployeesPage() {
 
             <div className="row">
               <div>
-                <label>Nome</label>
-                <input name="nome" placeholder="Ex: João" />
+                <label htmlFor="colab-nome">Nome</label>
+                <input id="colab-nome" name="nome" placeholder="Ex: João" onChange={corrigido("nome")} {...propsErro("nome")} />
               </div>
               <div>
-                <label>Sobrenome</label>
-                <input name="sobrenome" placeholder="Ex: Souza" />
+                <label htmlFor="colab-sobrenome">Sobrenome</label>
+                <input id="colab-sobrenome" name="sobrenome" placeholder="Ex: Souza" onChange={corrigido("sobrenome")} {...propsErro("sobrenome")} />
               </div>
             </div>
 
             <div className="row">
               <div>
-                <label>CPF</label>
-                <input name="cpf" placeholder="000.000.000-00" onChange={handleCpf} />
+                <label htmlFor="colab-cpf">CPF</label>
+                <input id="colab-cpf" name="cpf" placeholder="000.000.000-00" onChange={(e) => { handleCpf(e); corrigido("cpf")(e); }} {...propsErro("cpf")} />
                 <div className="hint">Somente Números</div>
               </div>
 
               <div>
-                <label>E-mail</label>
-                <input value={email} onChange={handleEmail} />
+                <label htmlFor="colab-email">E-mail</label>
+                <input id="colab-email" value={email} onChange={(e) => { handleEmail(e); corrigido("email")(e); }} {...propsErro("email")} />
                 {erroEmail && <div className="hint erro-email">{erroEmail}</div>}
               </div>
             </div>
 
             <div className="row">
               <div>
-                <label>Telefone</label>
-                <input name="celular" onChange={handleTel} />
+                <label htmlFor="colab-celular">Telefone</label>
+                <input id="colab-celular" name="celular" onChange={(e) => { handleTel(e); corrigido("celular")(e); }} {...propsErro("celular")} />
                 <div className="hint">Somente Números</div>
               </div>
 
               <div className="pwd">
-                <label>Senha</label>
+                <label htmlFor="colab-senha">Senha</label>
 
                 <div className="input-wrapper">
-                  <input type={mostrarSenha ? "text" : "password"} value={senha} onChange={handleSenha} />
+                  <input
+                    id="colab-senha"
+                    type={mostrarSenha ? "text" : "password"}
+                    value={senha}
+                    onChange={(e) => { handleSenha(e); corrigido("senha")(e); }}
+                    {...propsErro("senha")}
+                  />
 
                   <button
                     type="button"
@@ -311,7 +353,7 @@ function EmployeesPage() {
           </div>
 
           {/* COLUNA 2 */}
-          <div className="col">
+          <div className={`col${comErro("permissoes") ? " col-com-erro" : ""}`}>
             <p className="section-title">Permissões de Ações</p>
 
             <div className="perm-top">
@@ -330,7 +372,16 @@ function EmployeesPage() {
               </button>
             </div>
 
-            <PermissoesCheckboxes selecionadas={permissoes} onAlterar={setPermissoes} />
+            <PermissoesCheckboxes
+              selecionadas={permissoes}
+              onAlterar={(novas) => {
+                setPermissoes(novas);
+                if (novas.length > 0 && comErro("permissoes")) {
+                  setCamposComErro([]);
+                  setErroValidacao("");
+                }
+              }}
+            />
           </div>
 
         </div>
@@ -339,6 +390,9 @@ function EmployeesPage() {
           <div className="hint">Dados sensíveis protegidos</div>
 
           <div className="actions">
+            {erroValidacao && (
+              <p id="colab-erro-validacao" className="erro-validacao" role="alert">{erroValidacao}</p>
+            )}
             <button type="button" className="btn">Cancelar</button>
             <button type="submit" className="btn primary" disabled={enviando}>Salvar usuário</button>
           </div>

@@ -30,14 +30,14 @@
 
 .pr-nota {
   margin: 0;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 13px;
 }
 
 .pr-sucesso {
   border: 1px solid rgba(74, 222, 128, 0.4);
   background: rgba(74, 222, 128, 0.08);
-  color: #bbf7d0;
+  color: var(--cor-sucesso);
 }
 
 .pr-selo {
@@ -52,7 +52,7 @@
 
 .pr-vigente {
   background: rgba(74, 222, 128, 0.15);
-  color: #4ade80;
+  color: var(--cor-sucesso);
 }
 
 .pr-agendada {
@@ -63,18 +63,18 @@
 .pr-encerrada,
 .pr-desativada {
   background: #262c33;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
 }
 
 .pr-alvo {
   display: block;
-  color: #8b929c;
+  color: var(--cor-texto-suave);
   font-size: 11px;
 }
 
 .pr-vigencia span {
   display: block;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 12px;
 }
 
@@ -88,10 +88,10 @@
   gap: 4px;
   margin-right: 6px;
   padding: 5px 10px;
-  border: 1px solid #39414b;
+  border: 1px solid var(--cor-borda);
   border-radius: 8px;
   background: transparent;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -99,7 +99,7 @@
 
 .hv-pagina .pr-acao-desativar {
   border-color: rgba(248, 113, 113, 0.45);
-  color: #fca5a5;
+  color: var(--cor-perigo);
 }
 
 .pr-modal {
@@ -110,17 +110,17 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
   font-size: 13px;
 }
 
 .pr-campo input,
 .pr-campo select {
   padding: 8px 10px;
-  border: 1px solid #39414b;
+  border: 1px solid var(--cor-borda);
   border-radius: 8px;
-  background: #11151a;
-  color: #e8eaed;
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
   color-scheme: dark;
   font: inherit;
 }
@@ -131,7 +131,7 @@
 
 .pr-contador {
   align-self: flex-end;
-  color: #8b929c;
+  color: var(--cor-texto-suave);
   font-size: 11px;
 }
 
@@ -147,7 +147,7 @@
 .pr-grupo legend {
   margin-bottom: 6px;
   padding: 0;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
   font-size: 13px;
 }
 
@@ -166,17 +166,17 @@
 
 .pr-previa {
   margin: 0;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
   font-size: 13px;
 }
 
 .pr-previa strong {
-  color: #4ade80;
+  color: var(--cor-sucesso);
 }
 
 .pr-erro-campo {
   margin-top: -8px;
-  color: #fca5a5;
+  color: var(--cor-perigo);
   font-size: 12px;
 }
 

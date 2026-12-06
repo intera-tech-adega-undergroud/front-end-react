@@ -4,6 +4,7 @@ import "./RegistroFiado.css";
 import LinhaFiado from "../componentes/LinhaFiado";
 import ModalCobrarFiado from "../componentes/ModalCobrarFiado";
 import ModalExtratoFiado from "../componentes/ModalExtratoFiado";
+import Estado from "../componentes/Estado";
 import iconMoney from "../assets/iconMoney.svg";
 import api from "../services/api";
 
@@ -145,66 +146,72 @@ function CreditRecordPage() {
 
   const dadosPaginados = dadosFiltrados.slice(indiceInicial, indiceFinal);
 
+  const erroAoCarregar = mensagem === "Erro ao carregar registros de fiado.";
+
   return (
-    <>
-      <main className="conteudo">
-        <h1 className="titulo">Registro Fiado</h1>
-        <p className="descricao-registro-fiado">
-          Registre e acompanhe as vendas fiadas da sua adega, mantendo o controle dos valores pendentes e dos pagamentos realizados.
-        </p>
+    <section className="pagina fiado">
+      <header className="cabecalho-pagina">
+        <div>
+          <h1>Registro Fiado</h1>
+          <p>
+            Registre e acompanhe as vendas fiadas da sua adega, mantendo o controle dos valores pendentes e dos pagamentos realizados.
+          </p>
+        </div>
+        <div className="cabecalho-pagina-acoes">
+          <button type="button" className="btn-primario" onClick={() => setMostrarModalCliente(true)}>
+            <UserPlus size={18} strokeWidth={2.5} aria-hidden="true" />
+            Cadastrar Cliente Fiado
+          </button>
+        </div>
+      </header>
 
-        {mensagem && mensagem !== "Erro ao carregar registros de fiado." && (
-          <p className="erro-pagamento">{mensagem}</p>
-        )}
+      {mensagem && !erroAoCarregar && (
+        <p className="aviso aviso-perigo" role="alert">{mensagem}</p>
+      )}
 
-        <div className="filtros">
-          <div className="cadastroCliente">
+      <div className="fiado-barra">
+        <div className="segmentado" role="group" aria-label="Filtrar por status">
+          {["Todos", "Em Aberto", "Pagos"].map((item) => (
             <button
-              className="btn-cadastrar-cliente"
-              onClick={() => setMostrarModalCliente(true)}
+              key={item}
+              type="button"
+              className={status === item ? "ativo" : ""}
+              aria-pressed={status === item}
+              onClick={() => {
+                setStatus(item);
+                setPaginaAtual(1);
+              }}
             >
-              <UserPlus size={18} strokeWidth={2.5} aria-hidden="true" />
-              Cadastrar Cliente Fiado
+              {item}
             </button>
-          </div>
-
-          <div className="statusFiado">
-            {["Todos", "Em Aberto", "Pagos"].map((item) => (
-              <button
-                key={item}
-                className={status === item ? "active" : ""}
-                onClick={() => {
-                  setStatus(item);
-                  setPaginaAtual(1);
-                }}
-              >
-                {item}
-              </button>
-            ))}
-          </div>
-
-          <div className="valorAberto">
-            <p className="totalAberto">Total em Aberto</p>
-            <div className="valor">
-              <span>R$</span>
-              <p>{formatarValor(totalAberto)}</p>
-            </div>
-          </div>
+          ))}
         </div>
 
-        {mostrarModalCliente && (
-          <div
-            className="modal-overlay"
-            onClick={() => setMostrarModalCliente(false)}
-          >
-            <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-              <h2 className="modal-cliente-titulo">
-                <User size={22} color="#B7FE56" aria-hidden="true" />
-                Cadastrar Cliente Fiado
-              </h2>
+        <div className="cartao fiado-total">
+          <span className="fiado-total-rotulo">Total em Aberto</span>
+          <strong className={totalAberto > 0 ? "texto-perigo" : "texto-sucesso"}>
+            R$ {formatarValor(totalAberto)}
+          </strong>
+        </div>
+      </div>
 
-              <div className="modal-input-group">
-                <label>Nome cliente</label>
+      {mostrarModalCliente && (
+        <div className="modal-camada" onClick={() => setMostrarModalCliente(false)}>
+          <div
+            className="modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="fiado-cliente-titulo"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="fiado-cliente-titulo" className="modal-titulo">
+              <User size={22} aria-hidden="true" className="texto-marca" />
+              Cadastrar Cliente Fiado
+            </h2>
+
+            <div className="grade-campos">
+              <label className="campo campo-inteiro">
+                Nome cliente
                 <input
                   type="text"
                   value={novoCliente.nome}
@@ -213,10 +220,10 @@ function CreditRecordPage() {
                   }
                   placeholder="Nome do cliente"
                 />
-              </div>
+              </label>
 
-              <div className="modal-input-group">
-                <label>Telefone</label>
+              <label className="campo">
+                Telefone
                 <input
                   type="text"
                   value={novoCliente.telefone}
@@ -228,10 +235,10 @@ function CreditRecordPage() {
                   }
                   placeholder="(00) 00000-0000"
                 />
-              </div>
+              </label>
 
-              <div className="modal-input-group">
-                <label>Email</label>
+              <label className="campo">
+                Email
                 <input
                   type="email"
                   value={novoCliente.email}
@@ -243,10 +250,10 @@ function CreditRecordPage() {
                   }
                   placeholder="cliente@email.com"
                 />
-              </div>
+              </label>
 
-              <div className="modal-input-group">
-                <label>Permite compra fiado?</label>
+              <label className="campo">
+                Permite compra fiado?
                 <select
                   value={novoCliente.compraFiado}
                   onChange={(e) =>
@@ -259,10 +266,10 @@ function CreditRecordPage() {
                   <option value="true">Sim</option>
                   <option value="false">Não</option>
                 </select>
-              </div>
+              </label>
 
-              <div className="modal-input-group">
-                <label>Saldo devedor inicial</label>
+              <label className="campo">
+                Saldo devedor inicial
                 <input
                   type="number"
                   step="0.01"
@@ -276,123 +283,128 @@ function CreditRecordPage() {
                   }
                   placeholder="0.00"
                 />
-              </div>
-
-              <div className="modal-actions">
-                <button
-                  className="btn-cancelar"
-                  onClick={() => setMostrarModalCliente(false)}
-                  disabled={salvandoCliente}
-                >
-                  Cancelar
-                </button>
-
-                <button
-                  className="btn-salvar"
-                  onClick={salvarCliente}
-                  disabled={salvandoCliente}
-                >
-                  {salvandoCliente ? "Salvando..." : "Salvar"}
-                </button>
-              </div>
+              </label>
             </div>
-          </div>
-        )}
 
-        {registroSelecionado && (
-          <ModalCobrarFiado
-            key={registroSelecionado.idCliente}
-            registro={registroSelecionado}
-            onFechar={fecharModalCobrar}
-            onPago={() => buscarFiados()}
-          />
-        )}
-
-        {registroExtrato && (
-          <ModalExtratoFiado
-            key={registroExtrato.idCliente}
-            registro={registroExtrato}
-            onFechar={fecharExtrato}
-            onAlterado={() => buscarFiados()}
-          />
-        )}
-
-        <div className="tabela-container">
-          <table>
-            <thead>
-              <tr>
-                <th>Cliente</th>
-                <th>Valor Total</th>
-                <th>Data Venda</th>
-                <th>Status</th>
-                <th>Ações</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {carregando ? (
-                <tr>
-                  <td colSpan="5">Carregando fiados...</td>
-                </tr>
-              ) : mensagem === "Erro ao carregar registros de fiado." ? (
-                <tr>
-                  <td colSpan="5">
-                    <section className="estado-erro-fiado" role="alert">
-                      <div className="estado-erro-fiado-icone">
-                        <img src={iconMoney} alt="" />
-                      </div>
-                      <h2>Erro ao carregar registros de fiado</h2>
-                      <p>Não foi possível carregar os registros agora. Tente novamente em instantes.</p>
-                    </section>
-                  </td>
-                </tr>
-              ) : dadosFiltrados.length === 0 ? (
-                <tr>
-                  <td colSpan="5">Nenhum registro encontrado.</td>
-                </tr>
-              ) : (
-                dadosPaginados.map((item, index) => (
-                  <LinhaFiado
-                    key={item.idCliente || index}
-                    {...item}
-                    onCobrar={() => abrirModalCobrar(item)}
-                    onExtrato={item.idCliente ? () => setRegistroExtrato(item) : undefined}
-                  />
-                ))
-              )}
-            </tbody>
-          </table>
-
-          {totalPaginas > 1 && (
-            <div className="paginacao-fiados">              
-            <button
-              disabled={paginaAtual === 1}
-              onClick={() => setPaginaAtual(paginaAtual - 1)}
-            >
-              Anterior
-            </button>
-
-              {Array.from({ length: totalPaginas }, (_, index) => (
-                <button
-                  key={index + 1}
-                  className={paginaAtual === index + 1 ? "pagina-ativa" : ""}
-                  onClick={() => setPaginaAtual(index + 1)}
-                >
-                  {index + 1}
-                </button>
-              ))}
+            <div className="modal-acoes">
+              <button
+                type="button"
+                className="btn-secundario"
+                onClick={() => setMostrarModalCliente(false)}
+                disabled={salvandoCliente}
+              >
+                Cancelar
+              </button>
 
               <button
-                disabled={paginaAtual === totalPaginas}
-                onClick={() => setPaginaAtual(paginaAtual + 1)}
+                type="button"
+                className="btn-primario"
+                onClick={salvarCliente}
+                disabled={salvandoCliente}
               >
-                Próxima
+                {salvandoCliente ? "Salvando..." : "Salvar"}
               </button>
             </div>
-          )}
+          </div>
         </div>
-      </main>
-    </>
+      )}
+
+      {registroSelecionado && (
+        <ModalCobrarFiado
+          key={registroSelecionado.idCliente}
+          registro={registroSelecionado}
+          onFechar={fecharModalCobrar}
+          onPago={() => buscarFiados()}
+        />
+      )}
+
+      {registroExtrato && (
+        <ModalExtratoFiado
+          key={registroExtrato.idCliente}
+          registro={registroExtrato}
+          onFechar={fecharExtrato}
+          onAlterado={() => buscarFiados()}
+        />
+      )}
+
+      <div className="tabela-wrap fiado-tabela">
+        <table className="tabela">
+          <thead>
+            <tr>
+              <th>Cliente</th>
+              <th className="num">Valor Total</th>
+              <th>Data Venda</th>
+              <th>Status</th>
+              <th className="acoes">Ações</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {carregando ? (
+              <tr>
+                <td colSpan="5">
+                  <Estado titulo="Carregando fiados..." />
+                </td>
+              </tr>
+            ) : erroAoCarregar ? (
+              <tr>
+                <td colSpan="5">
+                  <Estado tipo="erro" icone={<img src={iconMoney} alt="" />} titulo="Erro ao carregar registros de fiado">
+                    Não foi possível carregar os registros agora. Tente novamente em instantes.
+                  </Estado>
+                </td>
+              </tr>
+            ) : dadosFiltrados.length === 0 ? (
+              <tr>
+                <td colSpan="5">
+                  <Estado icone={<img src={iconMoney} alt="" />} titulo="Nenhum registro encontrado." />
+                </td>
+              </tr>
+            ) : (
+              dadosPaginados.map((item, index) => (
+                <LinhaFiado
+                  key={item.idCliente || index}
+                  {...item}
+                  onCobrar={() => abrirModalCobrar(item)}
+                  onExtrato={item.idCliente ? () => setRegistroExtrato(item) : undefined}
+                />
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {totalPaginas > 1 && (
+        <nav className="paginacao" aria-label="Paginação dos fiados">
+          <button
+            type="button"
+            disabled={paginaAtual === 1}
+            onClick={() => setPaginaAtual(paginaAtual - 1)}
+          >
+            Anterior
+          </button>
+
+          {Array.from({ length: totalPaginas }, (_, index) => (
+            <button
+              type="button"
+              key={index + 1}
+              aria-current={paginaAtual === index + 1 ? "page" : undefined}
+              onClick={() => setPaginaAtual(index + 1)}
+            >
+              {index + 1}
+            </button>
+          ))}
+
+          <button
+            type="button"
+            disabled={paginaAtual === totalPaginas}
+            onClick={() => setPaginaAtual(paginaAtual + 1)}
+          >
+            Próxima
+          </button>
+        </nav>
+      )}
+    </section>
   );
 }
 

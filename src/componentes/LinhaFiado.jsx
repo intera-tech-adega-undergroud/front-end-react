@@ -13,17 +13,19 @@ function LinhaFiado({ cliente, valor, data, status, onCobrar, onExtrato }) {
 
   return (
     <tr>
-      <td>{cliente}</td>
-      <td>R$ {valorFormatado}</td>
-      <td>{data}</td>
+      <td className="linha-fiado-cliente">{cliente}</td>
+      <td className={`num linha-fiado-saldo ${estaPago ? "texto-sucesso" : "texto-perigo"}`}>
+        R$ {valorFormatado}
+      </td>
+      <td className="texto-suave">{data}</td>
       <td>
         <StatusBadge status={estaPago ? "Pago" : status} />
       </td>
-      <td>
-        <div className="linha-fiado-acoes">
-          {!estaPago ? <BotaoCobrar onClick={onCobrar} /> : <span>Pago</span>}
+      <td className="acoes">
+        <div className="grupo-acoes">
+          {!estaPago && <BotaoCobrar onClick={onCobrar} />}
           {onExtrato && (
-            <button type="button" className="btn-extrato-fiado" onClick={onExtrato}>
+            <button type="button" className="btn-secundario btn-pequeno" onClick={onExtrato}>
               Extrato
             </button>
           )}

@@ -1,9 +1,9 @@
 .hv-pagina {
   /* Fundo próprio, como as outras páginas: o layout (.app-layout) é claro. 62px = header fixo. */
   min-height: calc(100vh - 62px);
-  background: #0f1115;
+  background: var(--cor-fundo);
   padding: 25px;
-  color: #e8eaed;
+  color: var(--cor-texto);
   font-family: Arial, Helvetica, sans-serif;
   display: flex;
   flex-direction: column;
@@ -17,7 +17,7 @@
 
 .hv-cabecalho p {
   margin: 6px 0 0;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 14px;
 }
 
@@ -32,7 +32,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
   font-size: 13px;
 }
 
@@ -40,11 +40,11 @@
 .hv-filtros select {
   width: 160px;
   padding: 9px 12px;
-  border: 1px solid #39414b;
+  border: 1px solid var(--cor-borda);
   border-radius: 8px;
   outline: none;
   background: #303740;
-  color: #ffffff;
+  color: var(--cor-texto);
   font: inherit;
   color-scheme: dark;
 }
@@ -55,7 +55,7 @@
 
 .hv-filtros input:focus,
 .hv-filtros select:focus {
-  border-color: #4ade80;
+  border-color: var(--cor-marca);
 }
 
 .hv-filtros .hv-select-caixa {
@@ -73,7 +73,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #4ade80;
+  color: var(--cor-marca);
   font-size: 12px;
   font-weight: 400;
   cursor: pointer;
@@ -93,16 +93,16 @@
   padding: 9px 18px;
   border: 0;
   border-radius: 8px;
-  background: #4ade80;
-  color: #08130c;
+  background: var(--cor-marca);
+  color: var(--cor-texto-sobre-marca);
   font-weight: 700;
   cursor: pointer;
 }
 
 .hv-pagina .hv-secundario {
   background: transparent;
-  border: 1px solid #39414b;
-  color: #c5cbd3;
+  border: 1px solid var(--cor-borda);
+  color: var(--cor-texto-suave);
 }
 
 .hv-pagina button:disabled {
@@ -123,7 +123,7 @@
 
 .hv-tabela-wrap {
   overflow-x: auto;
-  background: #191d23;
+  background: var(--cor-superficie-2);
   border: 1px solid rgba(255, 255, 255, 0.05);
   border-radius: 12px;
 }
@@ -138,11 +138,11 @@
 .hv-tabela td {
   padding: 12px 14px;
   text-align: left;
-  border-bottom: 1px solid #262c33;
+  border-bottom: 1px solid var(--cor-borda);
 }
 
 .hv-tabela th {
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -165,7 +165,7 @@
 }
 
 .hv-linha-cancelada td {
-  color: #8b929c;
+  color: var(--cor-texto-suave);
 }
 
 .hv-riscado {
@@ -176,7 +176,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #4ade80;
+  color: var(--cor-marca);
   font: inherit;
   font-weight: 700;
   cursor: pointer;
@@ -197,12 +197,12 @@
 
 .hv-status-concluida {
   background: rgba(74, 222, 128, 0.12);
-  color: #4ade80;
+  color: var(--cor-sucesso);
 }
 
 .hv-status-cancelada {
   background: rgba(248, 113, 113, 0.14);
-  color: #f87171;
+  color: var(--cor-perigo);
 }
 
 .hv-etiqueta {
@@ -210,19 +210,19 @@
   padding: 2px 8px;
   border-radius: 999px;
   background: rgba(250, 204, 21, 0.12);
-  color: #fde68a;
+  color: var(--cor-alerta);
   font-size: 11px;
 }
 
 .hv-desconto {
   display: block;
   margin-top: 2px;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 11px;
 }
 
 .hv-vazio {
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   text-align: center !important;
 }
 
@@ -231,6 +231,6 @@
   align-items: center;
   justify-content: flex-end;
   gap: 12px;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 14px;
 }

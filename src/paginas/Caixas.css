@@ -1,145 +1,84 @@
-.cx-pagina {
-  /* Fundo próprio, como as outras páginas: o layout (.app-layout) é claro. 62px = header fixo. */
-  min-height: calc(100vh - 62px);
-  background: #0f1115;
-  padding: 25px;
-  color: #e8eaed;
-  font-family: Arial, Helvetica, sans-serif;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
+/* Caixas: usa .pagina, .cartao, .campo, .tabela, .selo, .aviso, .modal, .paginacao e botões base
+   (estilos/componentes.css). Aqui só o layout da tela. */
 
-.cx-cabecalho h1 {
-  margin: 0;
-  font-size: 24px;
-}
-
-.cx-cabecalho p {
-  margin: 6px 0 0;
-  max-width: 640px;
-  color: #a6adb7;
-  font-size: 14px;
-}
-
-.cx-aviso {
-  padding: 10px 14px;
-  border-radius: 10px;
-  font-size: 14px;
-}
-
-.cx-erro {
-  background: rgba(255, 59, 48, 0.12);
-  border: 1px solid rgba(255, 59, 48, 0.5);
-}
-
-.cx-ok {
-  background: rgba(10, 197, 35, 0.12);
-  border: 1px solid rgba(10, 197, 35, 0.5);
-}
-
-.cx-info {
-  margin: 0;
-  color: #a6adb7;
-  font-size: 14px;
-}
-
+/* Abrir caixa */
 .cx-form {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 12px;
+  gap: var(--espaco-3);
 }
 
-.cx-form label,
-.cx-modal label {
+.cx-form .campo {
+  min-width: 220px;
+}
+
+.cx-info {
+  margin: 0;
+}
+
+/* Caixas abertos em cartões */
+.cx-abertos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: var(--espaco-3);
+}
+
+.cx-cartao {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  color: #c5cbd3;
-  font-size: 13px;
+  gap: var(--espaco-3);
 }
 
-.cx-form input,
-.cx-modal input {
-  min-width: 200px;
-  padding: 9px 12px;
-  border: 1px solid #39414b;
-  border-radius: 8px;
-  outline: none;
-  background: #303740;
-  color: #ffffff;
+.cx-cartao-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--espaco-2);
 }
 
-.cx-form input:focus,
-.cx-modal input:focus {
-  border-color: #4ade80;
+.cx-cartao-topo h2 {
+  margin: 0;
+  font-size: 16px;
 }
 
-.cx-form button,
-.cx-modal-acoes button,
-.cx-fechar {
-  padding: 9px 18px;
-  border: 0;
-  border-radius: 8px;
-  background: #4ade80;
-  color: #08130c;
+.cx-cartao-dados {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--espaco-3);
+  margin: 0;
+}
+
+.cx-cartao-dados dt {
+  color: var(--cor-texto-suave);
+  font-size: 12px;
+}
+
+.cx-cartao-dados dd {
+  margin: 2px 0 0;
+  font-size: 16px;
   font-weight: 700;
-  cursor: pointer;
+  font-variant-numeric: tabular-nums;
 }
 
-.cx-form button:disabled,
-.cx-modal-acoes button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.cx-cartao-acoes {
+  padding-top: var(--espaco-3);
+  border-top: 1px solid var(--cor-borda);
 }
 
-.cx-fechar {
-  padding: 6px 14px;
-  background: transparent;
-  border: 1px solid #4ade80;
-  color: #4ade80;
+.cx-cartao-acoes .cx-fechar {
+  margin-left: auto;
 }
 
-.cx-tabela-wrap {
-  overflow-x: auto;
-  background: #191d23;
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  border-radius: 12px;
-}
-
-.cx-tabela {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 14px;
-}
-
-.cx-tabela th,
-.cx-tabela td {
-  padding: 12px 14px;
-  text-align: left;
-  border-bottom: 1px solid #262c33;
-}
-
-.cx-tabela th {
-  color: #a6adb7;
-  font-weight: 600;
-}
-
-.cx-tabela tr:last-child td {
-  border-bottom: 0;
-}
-
-.cx-vazio {
-  color: #a6adb7;
-  text-align: center !important;
-}
-
+/* Resumo logo após o fechamento */
 .cx-resumo {
-  padding: 14px 18px;
-  background: #191d23;
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  padding: var(--espaco-4);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  background: var(--cor-superficie);
 }
 
 .cx-resumo h2 {
@@ -147,213 +86,144 @@
   font-size: 17px;
 }
 
-.cx-resumo h3 {
-  margin: 0 0 8px;
-  font-size: 14px;
-  color: #c5cbd3;
-}
-
 .cx-resumo-topo {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--espaco-3);
 }
 
-.cx-resumo-fechar {
-  width: 30px;
-  height: 30px;
-  border: 1px solid #39414b;
-  border-radius: 8px;
-  background: transparent;
-  color: #c5cbd3;
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
+.cx-periodo {
+  margin: 0;
 }
 
+/* Relatório: dois cartões (dinheiro na gaveta / recebimentos) */
 .cx-resumo-colunas {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 20px 32px;
+  gap: var(--espaco-3);
+}
+
+.cx-resumo-cartao {
+  background: var(--cor-superficie-2);
+}
+
+.cx-resumo-cartao h3,
+.cx-subtitulo {
+  margin: 0 0 var(--espaco-3);
+  color: var(--cor-texto);
+  font-size: 14px;
 }
 
 .cx-conta {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin: 0 0 12px;
+  margin: 0 0 var(--espaco-3);
 }
 
 .cx-conta div {
   display: flex;
   justify-content: space-between;
-  gap: 16px;
-  font-size: 14px;
+  gap: var(--espaco-4);
 }
 
 .cx-conta dt {
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
 }
 
 .cx-conta dd {
   margin: 0;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
 .cx-conta-total {
   padding-top: 6px;
-  border-top: 1px solid #262c33;
+  border-top: 1px solid var(--cor-borda);
   font-weight: 700;
 }
 
 .cx-conta-total dt {
-  color: #e8eaed;
+  color: var(--cor-texto);
 }
 
-.cx-tabela-formas {
-  font-size: 13px;
-}
-
-.cx-tabela-formas th,
-.cx-tabela-formas td {
-  padding: 8px 10px;
-}
-
-.cx-tabela .cx-num {
-  text-align: right;
-  white-space: nowrap;
-}
-
-.cx-etiqueta {
-  margin-left: 8px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(250, 204, 21, 0.12);
-  color: #fde68a;
-  font-size: 11px;
-}
-
-.cx-acoes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.cx-acao {
-  padding: 6px 14px;
-  border: 1px solid #39414b;
-  border-radius: 8px;
-  background: transparent;
-  color: #c5cbd3;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.cx-acao:hover {
-  border-color: #a6adb7;
-  color: #e8eaed;
-}
-
-.cx-sobra {
-  color: #4ade80;
-}
-
-.cx-falta {
-  color: #f87171;
-}
-
-.cx-modal-fundo {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.6);
-}
-
-.cx-modal {
-  width: min(440px, 92vw);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 22px;
-  background: #191d23;
-  border: 1px solid #39414b;
-  border-radius: 14px;
-}
-
-.cx-modal h2 {
-  margin: 0;
-  font-size: 18px;
-}
-
-.cx-modal p {
-  margin: 0;
-  color: #a6adb7;
-  font-size: 13px;
-}
-
-.cx-modal input {
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.cx-modal-acoes {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-}
-
-.cx-modal-acoes .cx-cancelar {
-  background: transparent;
-  border: 1px solid #39414b;
-  color: #c5cbd3;
-}
-
-.cx-periodo {
-  margin: 4px 0 14px;
+.cx-conta-diferenca dd {
+  font-size: 16px;
 }
 
 .cx-fiado dt,
 .cx-fiado dd {
-  color: #fde68a;
+  color: var(--cor-alerta);
+}
+
+/* Fiado recebido no caixa (D-V): pagamento de dívida, separado das vendas */
+.cx-fiado-recebido dt,
+.cx-fiado-recebido dd {
+  color: var(--cor-marca);
 }
 
 /* Descontos (D-J): informativo, já descontado dos recebimentos */
 .cx-descontos dt,
 .cx-descontos dd {
-  color: #a6adb7;
-  font-size: 0.85em;
+  color: var(--cor-texto-suave);
+  font-size: 0.9em;
+}
+
+.cx-nota-conferencia {
+  margin: var(--espaco-1) 0 0;
+  color: var(--cor-alerta);
+  font-size: 12px;
+}
+
+.cx-tabela-formas th,
+.cx-tabela-formas td {
+  padding: var(--espaco-2) var(--espaco-3);
+}
+
+.cx-resumo-cartao .cx-tabela-formas th {
+  position: static;
+}
+
+.cx-legenda-formas {
+  caption-side: top;
+  padding: 0 0 var(--espaco-2);
+  color: var(--cor-texto-suave);
+  font-size: 12px;
+  text-align: left;
 }
 
 .cx-linha-fiado td {
-  background: rgba(250, 204, 21, 0.06);
+  background: var(--cor-alerta-fundo);
 }
 
-.cx-modal-largo {
-  width: min(760px, 94vw);
-  max-height: 90vh;
-  overflow-y: auto;
+.cx-etiqueta {
+  margin-left: var(--espaco-2);
 }
 
-.cx-modal .cx-conta {
-  margin: 0;
+.cx-modal {
+  width: min(440px, 100%);
 }
 
-.cx-subtitulo,
-.cx-modal h3 {
-  margin: 0 0 8px;
-  font-size: 14px;
-  color: #c5cbd3;
+.cx-relatorio .cx-conta {
+  margin-bottom: 0;
 }
 
+.cx-diferenca {
+  font-weight: 700;
+}
+
+.cx-vazio {
+  color: var(--cor-texto-suave);
+  text-align: center !important;
+}
+
+/* Caixas fechados */
 .cx-fechados {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-top: 8px;
+  gap: var(--espaco-3);
+  margin-top: var(--espaco-2);
 }
 
 .cx-fechados-topo {
@@ -361,7 +231,7 @@
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--espaco-3);
 }
 
 .cx-fechados h2 {
@@ -370,44 +240,32 @@
 }
 
 .cx-fechados-topo .cx-info {
-  margin-top: 4px;
+  margin-top: var(--espaco-1);
 }
 
-.cx-form-compacto input {
+.cx-form-compacto .campo {
   min-width: 150px;
-  color-scheme: dark;
 }
 
 .cx-paginacao {
-  display: flex;
-  align-items: center;
   justify-content: flex-end;
-  gap: 12px;
-  color: #a6adb7;
-  font-size: 14px;
 }
 
-.cx-acao:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
+@media (max-width: 700px) {
+  .cx-abertos {
+    grid-template-columns: 1fr;
+  }
 
-/* Fiado recebido no caixa (D-V): pagamento de dívida, separado das vendas */
-.cx-fiado-recebido dt,
-.cx-fiado-recebido dd {
-  color: #b7fe56;
-}
+  .cx-form .campo,
+  .cx-form .btn-primario {
+    flex: 1 1 100%;
+  }
 
-.cx-nota-conferencia {
-  margin: 4px 0 0;
-  color: #fde68a;
-  font-size: 0.8em;
-}
+  .cx-cartao-acoes .cx-fechar {
+    margin-left: 0;
+  }
 
-.cx-legenda-formas {
-  caption-side: top;
-  text-align: left;
-  color: #a6adb7;
-  font-size: 0.8em;
-  padding: 8px 0 4px;
+  .cx-paginacao {
+    justify-content: center;
+  }
 }

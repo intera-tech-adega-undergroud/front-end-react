@@ -16,6 +16,7 @@ function Buscar({ placeholder = "Buscar...", onSearch }) {
       value={texto}
       onChange={handleChange}
       placeholder={placeholder}
+      aria-label={placeholder}
       className="buscar-input"
     />
   );

@@ -1,6 +1,6 @@
 .perdas-container {
-  background: #0f1115;
-  color: white;
+  background: var(--cor-fundo);
+  color: var(--cor-texto);
   padding: 25px;
   height: calc(100vh - 62px);
   min-height: 0;
@@ -17,7 +17,7 @@ h1 {
 
 .perdas-container .paragrafo {
   margin-bottom: 30px;
-  color: #c4ccd58e;
+  color: var(--cor-texto-suave);
 }
 
 .top-bar {
@@ -27,8 +27,8 @@ h1 {
 }
 
 .btn-adicionar {
-  background-color: #5CD26A;
-  color: #1c1f26;
+  background-color: var(--cor-marca);
+  color: var(--cor-texto-sobre-marca);
   font-weight: 600;
   padding: 10px 16px;
   border: none;
@@ -37,13 +37,13 @@ h1 {
 }
 
 .btn-adicionar:hover {
-  background: #89d347;
+  background: var(--cor-marca-hover);
 }
 
 table {
   width: 100%;
   border-collapse: collapse;
-  background: #16181d;
+  background: var(--cor-superficie);
   border-radius: 8px;
   overflow: hidden;
 }
@@ -61,24 +61,24 @@ table {
 }
 
 th {
-  background: #1f2228;
+  background: var(--cor-superficie-2);
   padding: 12px;
   text-align: left;
 }
 
 td {
   padding: 12px;
-  border-bottom: 1px solid #2a2d33;
+  border-bottom: 1px solid var(--cor-borda);
 }
 
 .prejuizo {
-  color: #ff4d4f;
+  color: var(--cor-perigo);
   font-weight: bold;
 }
 
 .mensagem {
   margin-top: 15px;
-  color: #4ade80;
+  color: var(--cor-sucesso);
   font-weight: bold;
 }
 
@@ -99,7 +99,7 @@ td {
 }
 
 .modal-caixa {
-  background: #1c1f26;
+  background: var(--cor-superficie-2);
   padding: 25px;
   border-radius: 8px;
   width: 350px;
@@ -112,8 +112,8 @@ td {
 .modal-caixa h3 {
   margin: 0;
   padding-bottom: 10px;
-  border-bottom: 1px solid #2a2d33;
-  color: #f1f1f1;
+  border-bottom: 1px solid var(--cor-borda);
+  color: var(--cor-texto);
   text-align: center;
 }
 
@@ -129,7 +129,7 @@ td {
   height: 24px;
   flex: 0 0 24px;
   fill: none;
-  stroke: #b7fe56;
+  stroke: var(--cor-marca);
   stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -146,7 +146,7 @@ td {
 
 .form-group label {
   font-size: 14px;
-  color: #a0a0a0;
+  color: var(--cor-texto-suave);
   width: 100%;
   text-align: center;
 }
@@ -156,15 +156,15 @@ td {
   box-sizing: border-box;
   padding: 10px;
   border-radius: 5px;
-  border: 1px solid #343842;
+  border: 1px solid var(--cor-borda);
   background: #2a2d33;
-  color: white;
+  color: var(--cor-texto);
   outline: none;
   text-align: center;
 }
 
 .form-group input:focus {
-  border-color: #4ade80;
+  border-color: var(--cor-marca);
 }
 
 .modal-botoes {
@@ -172,7 +172,7 @@ td {
   justify-content: space-between;
   margin-top: 15px;
   padding-top: 15px;
-  border-top: 1px solid #2a2d33;
+  border-top: 1px solid var(--cor-borda);
 }
 
 .modal-botoes button {
@@ -180,7 +180,7 @@ td {
   cursor: pointer;
   border: none;
   background: #2a2d33;
-  color: white;
+  color: var(--cor-texto);
   padding: 8px 16px;
   border-radius: 4px;
 }
@@ -194,12 +194,12 @@ td {
 }
 
 .modal-botoes .btn-salvar {
-  background: #B7FE56;
-  color: #1c1f26;
+  background: var(--cor-marca);
+  color: var(--cor-texto-sobre-marca);
 }
 
 .modal-botoes .btn-salvar:hover {
-  background: #9fe83b;
+  background: var(--cor-marca-hover);
 }
 /* Perdas, amostras e ajustes de unidade (D-R) */
 .pu-secao {
@@ -224,7 +224,7 @@ td {
 
 .pu-topo p {
   margin: 4px 0 0;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 13px;
 }
 
@@ -241,27 +241,27 @@ td {
   align-items: center;
   gap: 6px;
   padding: 9px 14px;
-  border: 1px solid #39414b;
+  border: 1px solid var(--cor-borda);
   border-radius: 10px;
   background: transparent;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
   font: inherit;
   font-size: 14px;
   cursor: pointer;
 }
 
 .pu-botao-secundario:hover {
-  border-color: #a6adb7;
+  border-color: var(--cor-texto-suave);
 }
 
 .pu-link {
-  color: #4ade80;
+  color: var(--cor-marca);
   font-size: 13px;
 }
 
 .pu-info {
   margin: 0;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 14px;
 }
 
@@ -278,18 +278,18 @@ td {
 .pu-erro {
   background: rgba(255, 59, 48, 0.12);
   border: 1px solid rgba(255, 59, 48, 0.5);
-  color: #fecaca;
+  color: var(--cor-perigo);
 }
 
 .pu-sucesso {
-  background: rgba(10, 197, 35, 0.12);
-  border: 1px solid rgba(10, 197, 35, 0.5);
+  background: var(--cor-sucesso-fundo);
+  border: 1px solid rgba(74, 222, 128, 0.45);
 }
 
 .pu-subtitulo {
   margin: 0;
   font-size: 15px;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
 }
 
 .pu-recentes {
@@ -309,7 +309,7 @@ td {
 .pu-abas {
   display: inline-flex;
   padding: 3px;
-  border: 1px solid #39414b;
+  border: 1px solid var(--cor-borda);
   border-radius: 10px;
 }
 
@@ -318,7 +318,7 @@ td {
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
@@ -326,7 +326,7 @@ td {
 
 .pu-abas button.ativa {
   background: #2a2f37;
-  color: #ffffff;
+  color: var(--cor-texto);
   font-weight: 700;
 }
 
@@ -335,7 +335,7 @@ td {
 }
 
 .pu-positivo {
-  color: #86efac;
+  color: var(--cor-sucesso);
   font-weight: bold;
 }
 
@@ -352,7 +352,7 @@ td {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  color: #a0a0a0;
+  color: var(--cor-texto-suave);
   font-size: 14px;
 }
 
@@ -362,11 +362,11 @@ td {
   width: 100%;
   box-sizing: border-box;
   padding: 9px 10px;
-  border: 1px solid #343842;
+  border: 1px solid var(--cor-borda);
   border-radius: 5px;
   outline: none;
   background: #2a2d33;
-  color: #ffffff;
+  color: var(--cor-texto);
   font: inherit;
   resize: vertical;
 }
@@ -374,12 +374,12 @@ td {
 .pu-campo input:focus,
 .pu-campo select:focus,
 .pu-campo textarea:focus {
-  border-color: #4ade80;
+  border-color: var(--cor-marca);
 }
 
 .pu-contador {
   align-self: flex-end;
-  color: #8b929c;
+  color: var(--cor-texto-suave);
   font-size: 12px;
 }
 
@@ -390,13 +390,13 @@ td {
   margin: 0;
   padding: 0;
   border: 0;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
   font-size: 14px;
 }
 
 .pu-tipo legend {
   margin-bottom: 6px;
-  color: #a0a0a0;
+  color: var(--cor-texto-suave);
 }
 
 .pu-tipo label {
@@ -408,10 +408,10 @@ td {
 
 .pu-previa {
   margin: 0;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
   font-size: 14px;
 }
 
 .pu-previa-erro strong:last-child {
-  color: #fca5a5;
+  color: var(--cor-perigo);
 }

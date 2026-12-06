@@ -5,10 +5,10 @@
   gap: 12px;
   margin-bottom: 28px;
   padding: 16px 18px;
-  background: #191d23;
+  background: var(--cor-superficie-2);
   border: 1px solid rgba(255, 255, 255, 0.05);
   border-radius: 12px;
-  color: #e8eaed;
+  color: var(--cor-texto);
   font-family: Arial, Helvetica, sans-serif;
 }
 
@@ -27,7 +27,7 @@
 
 .ga-topo p {
   margin: 4px 0 0;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 13px;
 }
 
@@ -39,11 +39,11 @@
 .ga-busca {
   min-width: 200px;
   padding: 8px 12px;
-  border: 1px solid #39414b;
+  border: 1px solid var(--cor-borda);
   border-radius: 8px;
   outline: none;
   background: #303740;
-  color: #ffffff;
+  color: var(--cor-texto);
   font: inherit;
   font-size: 13px;
 }
@@ -52,7 +52,7 @@
 .ga-form input:focus,
 .ga-form select:focus,
 .ga-form textarea:focus {
-  border-color: #4ade80;
+  border-color: var(--cor-marca);
 }
 
 .ga-botao,
@@ -71,19 +71,19 @@
 
 .ga-botao {
   border: 0;
-  background: #4ade80;
-  color: #08130c;
+  background: var(--cor-marca);
+  color: var(--cor-texto-sobre-marca);
 }
 
 .ga-botao-secundario {
-  border: 1px solid #39414b;
+  border: 1px solid var(--cor-borda);
   background: transparent;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
 }
 
 .ga-botao-secundario:hover {
-  border-color: #a6adb7;
-  color: #e8eaed;
+  border-color: var(--cor-texto-suave);
+  color: var(--cor-texto);
 }
 
 .ga-botao:disabled {
@@ -94,7 +94,7 @@
 .ga-info {
   margin: 0;
   padding: 12px 0;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 14px;
   text-align: center;
 }
@@ -112,8 +112,8 @@
 }
 
 .ga-sucesso {
-  background: rgba(10, 197, 35, 0.12);
-  border: 1px solid rgba(10, 197, 35, 0.5);
+  background: var(--cor-sucesso-fundo);
+  border: 1px solid rgba(74, 222, 128, 0.45);
 }
 
 /* D-M: aviso de que a lacrada será aberta e 1 unidade baixada */
@@ -121,7 +121,7 @@
   margin: 12px 0;
   background: rgba(250, 204, 21, 0.1);
   border: 1px solid rgba(250, 204, 21, 0.45);
-  color: #fde68a;
+  color: var(--cor-alerta);
 }
 
 .ga-tabela-wrap {
@@ -141,14 +141,14 @@
 .ga-tabela th,
 .ga-tabela td {
   padding: 9px 12px;
-  border-bottom: 1px solid #262c33;
+  border-bottom: 1px solid var(--cor-borda);
   text-align: left;
   background: transparent;
   font-size: 13px;
 }
 
 .ga-tabela th {
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -159,7 +159,7 @@
 
 .ga-codigo,
 .ga-de {
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
 }
 
 .ga-num {
@@ -169,11 +169,11 @@
 }
 
 .ga-saida {
-  color: #fca5a5;
+  color: var(--cor-perigo);
 }
 
 .ga-entrada {
-  color: #86efac;
+  color: var(--cor-sucesso);
 }
 
 .ga-volume {
@@ -194,7 +194,7 @@
 .ga-preenchimento {
   height: 100%;
   border-radius: 3px;
-  background: #4ade80;
+  background: var(--cor-sucesso);
 }
 
 .ga-preenchimento.ga-baixo {
@@ -227,10 +227,10 @@
   gap: 14px;
   padding: 22px;
   box-sizing: border-box;
-  background: #191d23;
-  border: 1px solid #39414b;
+  background: var(--cor-superficie-2);
+  border: 1px solid var(--cor-borda);
   border-radius: 14px;
-  color: #e8eaed;
+  color: var(--cor-texto);
   font-family: Arial, Helvetica, sans-serif;
 }
 
@@ -252,7 +252,7 @@
 
 .ga-modal-topo p {
   margin: 4px 0 0;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 13px;
 }
 
@@ -262,10 +262,10 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  border: 1px solid #39414b;
+  border: 1px solid var(--cor-borda);
   border-radius: 8px;
   background: transparent;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
   cursor: pointer;
 }
 
@@ -279,7 +279,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
   font-size: 13px;
 }
 
@@ -287,11 +287,11 @@
 .ga-form select,
 .ga-form textarea {
   padding: 9px 12px;
-  border: 1px solid #39414b;
+  border: 1px solid var(--cor-borda);
   border-radius: 8px;
   outline: none;
   background: #303740;
-  color: #ffffff;
+  color: var(--cor-texto);
   font: inherit;
   resize: vertical;
 }
@@ -302,7 +302,7 @@
   margin: 0;
   padding: 0;
   border: 0;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
   font-size: 13px;
 }
 
@@ -315,14 +315,14 @@
   flex-direction: row;
   align-items: center;
   gap: 6px;
-  color: #e8eaed;
+  color: var(--cor-texto);
   font-size: 14px;
   cursor: pointer;
 }
 
 .ga-contador {
   align-self: flex-end;
-  color: #8b929c;
+  color: var(--cor-texto-suave);
   font-size: 11px;
 }
 

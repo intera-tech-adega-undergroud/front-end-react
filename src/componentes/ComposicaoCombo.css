@@ -5,7 +5,7 @@
 
 .cc-nota {
   margin: 0;
-  color: #a6adb7;
+  color: var(--cor-texto-suave);
   font-size: 13px;
 }
 
@@ -19,7 +19,7 @@
   padding: 1px 8px;
   border: 1px solid rgba(248, 113, 113, 0.5);
   border-radius: 999px;
-  color: #fca5a5;
+  color: var(--cor-perigo);
   font-size: 11px;
 }
 
@@ -40,14 +40,14 @@
 
 .cc-primario {
   border: 0;
-  background: #4ade80;
-  color: #08130c;
+  background: var(--cor-marca);
+  color: var(--cor-texto-sobre-marca);
 }
 
 .cc-secundario {
-  border: 1px solid #39414b;
+  border: 1px solid var(--cor-borda);
   background: transparent;
-  color: #c5cbd3;
+  color: var(--cor-texto-suave);
 }
 
 .cc-primario:disabled,
@@ -65,7 +65,7 @@
   padding: 0;
   border: 0;
   background: none;
-  color: #4ade80;
+  color: var(--cor-marca);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
@@ -96,22 +96,22 @@
 .cc-campos input {
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid #39414b;
+  border: 1px solid var(--cor-borda);
   border-radius: 8px;
   outline: none;
   background: #303740;
-  color: #ffffff;
+  color: var(--cor-texto);
   font: inherit;
   font-size: 13px;
 }
 
 .cc-campos select:focus,
 .cc-campos input:focus {
-  border-color: #4ade80;
+  border-color: var(--cor-marca);
 }
 
 .cc-campos select[aria-invalid="true"] {
-  border-color: #f87171;
+  border-color: var(--cor-perigo);
 }
 
 .cc-remover {
@@ -121,13 +121,13 @@
   border: 1px solid rgba(248, 113, 113, 0.45);
   border-radius: 8px;
   background: transparent;
-  color: #fca5a5;
+  color: var(--cor-perigo);
   cursor: pointer;
 }
 
 .cc-erro-linha {
   display: block;
   margin-top: 3px;
-  color: #fca5a5;
+  color: var(--cor-perigo);
   font-size: 12px;
 }

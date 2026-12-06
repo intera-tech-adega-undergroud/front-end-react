@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeftRight, FileText, History, Layers, Pencil, RotateCcw, Trash2, Upload, X } from "lucide-react";
+import { ArrowLeftRight, FileText, History, Layers, Pencil, Plus, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import Buscar from "../componentes/Buscar";
 import iconCaixaEstoque from "../assets/iconCaixaEstoque.png";
 import "../paginas/Produtos.css";
 import iconCaixa from "../assets/iconCaixa.png";
+import Estado from "../componentes/Estado";
 import api, { textoDoErro, API_TIMEOUT_UPLOAD_MS } from "../services/api";
 import { temPermissao } from "../utils/permissoes";
 import { CATEGORIAS, categoriaDe, rotuloCategoria } from "../utils/categorias";
@@ -30,6 +31,307 @@ function situacaoEstoque(produto) {
   const minimo = minimoDe(produto);
   if (minimo != null && saldoDe(produto) <= minimo) return "baixo";
   return "ok";
+}
+
+// Preço de custo (opcional): vazio = null; senão >= 0 com até 2 casas. Vai no corpo como custoUnitario.
+function lerCusto(valor) {
+  const texto = String(valor ?? "").trim().replace(",", ".");
+  if (!texto) return { valor: null };
+  if (!/^\d+(\.\d{1,2})?$/.test(texto)) {
+    return { erro: "Preço de custo deve ser maior ou igual a zero, com até 2 casas decimais." };
+  }
+  return { valor: Number(texto) };
+}
+
+// Formulário de produto (cadastro e edição). Tudo texto, como vem dos inputs.
+const FORM_PRODUTO_VAZIO = {
+  nome: "",
+  preco: "",
+  custoUnitario: "",
+  embalagem: "",
+  volumeMl: "",
+  qtdMinima: "",
+  qtdUnidade: "",
+  categoria: "",
+  imagem: "",
+};
+
+// Enum Embalagem do back: ND, GARRAFA, LATA. ND ("não definida") não é oferecido: a embalagem é obrigatória.
+const EMBALAGENS = { GARRAFA: "Garrafa", LATA: "Lata" };
+
+const PRECO_MAXIMO = 99999.99; // ProdutoRequestDTO.preco: @Digits(integer = 5, fraction = 2)
+const TAMANHO_MAX_NOME = 255;
+
+const texto = (valor) => String(valor ?? "").trim();
+
+function erroDinheiro(valor, rotulo, maximo) {
+  const limpo = texto(valor).replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(limpo)) return `${rotulo} deve ser maior ou igual a zero, com até 2 casas decimais.`;
+  if (maximo != null && Number(limpo) > maximo) {
+    return `${rotulo} deve ser no máximo R$ ${maximo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}.`;
+  }
+  return null;
+}
+
+function erroInteiro(valor, rotulo, { permiteNegativo = false } = {}) {
+  const limpo = texto(valor);
+  if (!limpo) return `Informe ${rotulo}.`;
+  if (!(permiteNegativo ? /^-?\d+$/ : /^\d+$/).test(limpo)) {
+    return permiteNegativo ? "Use um número inteiro." : "Use um número inteiro maior ou igual a zero.";
+  }
+  return null;
+}
+
+// Validação no cliente, espelhando o ProdutoRequestDTO. Devolve { campo: mensagem } só com os campos inválidos.
+// qtdUnidade: no cadastro, vazio = 0 (saldo inicial); na edição é obrigatório. Negativo é aceito (o DTO só exige não nulo).
+function validarProduto(form, { cadastro }) {
+  const erros = {};
+  if (!texto(form.nome)) erros.nome = "Informe o nome do produto.";
+  else if (texto(form.nome).length > TAMANHO_MAX_NOME) erros.nome = `Use no máximo ${TAMANHO_MAX_NOME} caracteres.`;
+
+  if (!texto(form.preco)) erros.preco = "Informe o preço de venda.";
+  else {
+    const erro = erroDinheiro(form.preco, "Preço", PRECO_MAXIMO);
+    if (erro) erros.preco = erro;
+  }
+
+  const custo = lerCusto(form.custoUnitario);
+  if (custo.erro) erros.custoUnitario = custo.erro;
+
+  if (!EMBALAGENS[form.embalagem]) erros.embalagem = "Selecione a embalagem.";
+
+  const volume = erroInteiro(form.volumeMl, "o volume em ml");
+  if (volume) erros.volumeMl = volume;
+  const minimo = erroInteiro(form.qtdMinima, "a quantidade mínima");
+  if (minimo) erros.qtdMinima = minimo;
+  if (!(cadastro && !texto(form.qtdUnidade))) {
+    const unidade = erroInteiro(form.qtdUnidade, "a quantidade em estoque", { permiteNegativo: true });
+    if (unidade) erros.qtdUnidade = unidade;
+  }
+
+  if (!CATEGORIAS_FORM[form.categoria]) erros.categoria = "Selecione a categoria.";
+
+  const imagem = erroUrlImagem(form.imagem);
+  if (imagem) erros.imagem = imagem;
+  return erros;
+}
+
+// Aviso que não bloqueia: custo acima do preço de venda.
+function custoAcimaDoPreco(form) {
+  const custo = lerCusto(form.custoUnitario);
+  if (custo.erro || custo.valor == null || erroDinheiro(form.preco, "Preço")) return false;
+  return custo.valor > Number(texto(form.preco).replace(",", "."));
+}
+
+// Corpo do POST/PUT a partir de um formulário já validado.
+function corpoProduto(form) {
+  return {
+    nome: texto(form.nome),
+    preco: Number(texto(form.preco).replace(",", ".")),
+    embalagem: form.embalagem,
+    volumeMl: Number(form.volumeMl),
+    qtdMinima: Number(form.qtdMinima),
+    qtdUnidade: Number(texto(form.qtdUnidade) || 0),
+    categoria: form.categoria,
+    // D-O: vazio remove a imagem.
+    imagem: texto(form.imagem),
+    // Vazio = null (no PUT, null limpa o custo).
+    custoUnitario: lerCusto(form.custoUnitario).valor,
+  };
+}
+
+const CATEGORIAS_FORM = {
+  BEBIDA_UNIDADE: "Bebida Unidade",
+  BEBIDA_FRACIONADA: "Bebida Fracionada",
+  DIVERSOS: "Diversos",
+  DRINK: "Dose",
+  COMBO: "Combo",
+};
+
+// Campos do produto, iguais no cadastro e na edição. "erros" já vem filtrado (só o que deve aparecer).
+function CamposProduto({ form, setForm, erros, cadastro, precoBloqueado }) {
+  const alterar = (campo) => (e) => setForm({ ...form, [campo]: e.target.value });
+  const invalido = (campo) => (erros[campo] ? "true" : undefined);
+  const id = (campo) => `${cadastro ? "novo" : "editar"}-${campo}`;
+  const erroDe = (campo) =>
+    erros[campo] ? <small id={`${id(campo)}-erro`} className="campo-erro">{erros[campo]}</small> : null;
+  const descrito = (campo, comDica) =>
+    erros[campo] ? `${id(campo)}-erro` : comDica ? `${id(campo)}-dica` : undefined;
+  const obrigatorio = <span className="campo-obrigatorio" aria-hidden="true">*</span>;
+
+  return (
+    <div className="grade-campos">
+      <label className="campo campo-inteiro">
+        <span>Nome {obrigatorio}</span>
+        <input
+          value={form.nome}
+          maxLength={TAMANHO_MAX_NOME}
+          required
+          aria-invalid={invalido("nome")}
+          aria-describedby={descrito("nome")}
+          onChange={alterar("nome")}
+        />
+        {erroDe("nome")}
+      </label>
+
+      <label className="campo">
+        <span>Preço de venda (R$) {obrigatorio}</span>
+        <input
+          type="number"
+          min="0"
+          step="0.01"
+          inputMode="decimal"
+          value={form.preco}
+          required
+          disabled={precoBloqueado}
+          title={precoBloqueado ? "Você não tem permissão para alterar preços" : undefined}
+          aria-invalid={invalido("preco")}
+          aria-describedby={descrito("preco")}
+          onChange={alterar("preco")}
+        />
+        {erroDe("preco")}
+      </label>
+
+      <label className="campo">
+        Preço de custo (R$)
+        <input
+          type="number"
+          min="0"
+          step="0.01"
+          inputMode="decimal"
+          placeholder="Opcional"
+          value={form.custoUnitario}
+          aria-invalid={invalido("custoUnitario")}
+          aria-describedby={descrito("custoUnitario", true)}
+          onChange={alterar("custoUnitario")}
+        />
+        {erroDe("custoUnitario") || (
+          custoAcimaDoPreco(form) ? (
+            <small id={`${id("custoUnitario")}-dica`} className="campo-aviso" role="status">
+              Custo acima do preço de venda: a venda dará prejuízo
+            </small>
+          ) : (
+            <small id={`${id("custoUnitario")}-dica`} className="campo-dica">Opcional. Deixe vazio se não souber.</small>
+          )
+        )}
+      </label>
+
+      <label className="campo">
+        <span>Embalagem {obrigatorio}</span>
+        <select
+          value={form.embalagem}
+          required
+          aria-invalid={invalido("embalagem")}
+          aria-describedby={descrito("embalagem")}
+          onChange={alterar("embalagem")}
+        >
+          <option value="">Selecione uma embalagem</option>
+          {Object.entries(EMBALAGENS).map(([codigo, rotulo]) => (
+            <option key={codigo} value={codigo}>{rotulo}</option>
+          ))}
+        </select>
+        {erroDe("embalagem")}
+      </label>
+
+      <label className="campo">
+        <span>Categoria {obrigatorio}</span>
+        <select
+          value={form.categoria}
+          required
+          aria-invalid={invalido("categoria")}
+          aria-describedby={descrito("categoria")}
+          onChange={alterar("categoria")}
+        >
+          <option value="">Selecione uma categoria</option>
+          {Object.entries(CATEGORIAS_FORM).map(([codigo, rotulo]) => (
+            <option key={codigo} value={codigo}>{rotulo}</option>
+          ))}
+        </select>
+        {erroDe("categoria")}
+      </label>
+
+      <label className="campo">
+        <span>Volume (ml) {obrigatorio}</span>
+        <input
+          type="number"
+          min="0"
+          step="1"
+          inputMode="numeric"
+          value={form.volumeMl}
+          required
+          aria-invalid={invalido("volumeMl")}
+          aria-describedby={descrito("volumeMl")}
+          onChange={alterar("volumeMl")}
+        />
+        {erroDe("volumeMl")}
+      </label>
+
+      <label className="campo">
+        <span>Qtd mínima {obrigatorio}</span>
+        <input
+          type="number"
+          min="0"
+          step="1"
+          inputMode="numeric"
+          value={form.qtdMinima}
+          required
+          aria-invalid={invalido("qtdMinima")}
+          aria-describedby={descrito("qtdMinima")}
+          onChange={alterar("qtdMinima")}
+        />
+        {erroDe("qtdMinima")}
+      </label>
+
+      <label className="campo">
+        <span>Qtd unidade {!cadastro && obrigatorio}</span>
+        <input
+          type="number"
+          step="1"
+          inputMode="numeric"
+          placeholder={cadastro ? "0" : undefined}
+          value={form.qtdUnidade}
+          required={!cadastro}
+          aria-invalid={invalido("qtdUnidade")}
+          aria-describedby={descrito("qtdUnidade", cadastro)}
+          onChange={alterar("qtdUnidade")}
+        />
+        {erroDe("qtdUnidade") ||
+          (cadastro && <small id={`${id("qtdUnidade")}-dica`} className="campo-dica">Saldo inicial. Vazio = 0.</small>)}
+      </label>
+
+      <label className="campo campo-inteiro">
+        Imagem (URL)
+        <input
+          type="url"
+          inputMode="url"
+          maxLength={TAMANHO_MAX_IMAGEM}
+          placeholder="https://... (opcional)"
+          value={form.imagem ?? ""}
+          aria-invalid={invalido("imagem")}
+          aria-describedby={descrito("imagem", true)}
+          onChange={alterar("imagem")}
+        />
+        {erroDe("imagem") || (
+          <small id={`${id("imagem")}-dica`} className="campo-dica">Deixe vazio para ficar sem imagem.</small>
+        )}
+      </label>
+    </div>
+  );
+}
+
+// Antes da primeira tentativa de salvar, só aparecem os erros de campos opcionais já preenchidos (imagem, custo).
+function errosVisiveis(erros, form, tentou) {
+  if (tentou) return erros;
+  const visiveis = {};
+  for (const campo of ["imagem", "custoUnitario"]) {
+    if (erros[campo] && texto(form[campo])) visiveis[campo] = erros[campo];
+  }
+  return visiveis;
+}
+
+// Leva o foco ao primeiro campo inválido do modal aberto.
+function focarPrimeiroErro() {
+  requestAnimationFrame(() => document.querySelector('.modal [aria-invalid="true"]')?.focus());
 }
 
 const formatarMl = (valor) => `${Number(valor).toLocaleString("pt-BR")} ml`;
@@ -129,28 +431,12 @@ function ProductsPage() {
 
   const [produtoParaExcluir, setProdutoParaExcluir] = useState(null);
 
-  const [formEditar, setFormEditar] = useState({
-    nome: "",
-    preco: "",
-    embalagem: "",
-    volumeMl: "",
-    qtdMinima: "",
-    qtdUnidade: "",
-    categoria: "",
-    imagem: "",
-    idProduto: "",
-  });
-
-  const [formAdicionar, setFormAdicionar] = useState({
-    nome: "",
-    preco: "",
-    embalagem: "",
-    volumeMl: "",
-    qtdMinima: "",
-    qtdUnidade: "",
-    categoria: "",
-    imagem: "",
-  });
+  const [formEditar, setFormEditar] = useState({ ...FORM_PRODUTO_VAZIO, idProduto: "" });
+  const [formAdicionar, setFormAdicionar] = useState(FORM_PRODUTO_VAZIO);
+  // Erros de campo aparecem depois da primeira tentativa de salvar (e somem ao reabrir o modal).
+  const [tentouEditar, setTentouEditar] = useState(false);
+  const [tentouAdicionar, setTentouAdicionar] = useState(false);
+  const [enviandoProduto, setEnviandoProduto] = useState(false);
 
   const [formAdicionarEstoque, setFormAdicionarEstoque] = useState({
     idProduto: "",
@@ -172,11 +458,7 @@ function ProductsPage() {
       setProdutos(resposta.data);
       setErroCarregar(false);
     } catch (error) {
-      if (error.response) {
-        console.log("STATUS PRODUTOS:", error.response.status);
-        console.log("ERRO BACKEND PRODUTOS:", textoDoErro(error.response.data));
-      }
-      console.error("Erro de conexão com o servidor.", error);
+      console.error("Não foi possível carregar os produtos.", error.response ? textoDoErro(error.response.data) : error);
       setErroCarregar(true);
     }
   }
@@ -207,6 +489,7 @@ function ProductsPage() {
           qtdMinima: Number(produto.qtdMinimo ?? 0),
           qtdUnidade: Number(produto.qtdUnidade ?? 0),
           categoria: categoriaDe(produto),
+          custoUnitario: produto.custoUnitario ?? null,
           ativo: true,
         },
         { headers: { Authorization: `Bearer ${token}` } }
@@ -223,65 +506,68 @@ function ProductsPage() {
     const produto = produtos.find((p) => p.idProduto === idProduto);
 
     if (produto) {
+      // "??" e não "||": preço, volume e saldo podem ser 0. Embalagem ND (não definida) volta vazia: tem que escolher.
       setFormEditar({
-        nome: produto.nome || "",
-        preco: produto.preco || "",
-        embalagem: produto.embalagem || "ND",
-        volumeMl: produto.volumeMl || "",
-        qtdMinima: produto.qtdMinimo ?? "",
-        qtdUnidade: produto.qtdUnidade || "",
-        categoria: produto.categoria?.categoria || produto.categoria || "",
-        imagem: produto.imagem || "",
+        nome: produto.nome ?? "",
+        preco: produto.preco != null ? String(produto.preco) : "",
+        embalagem: EMBALAGENS[produto.embalagem] ? produto.embalagem : "",
+        volumeMl: produto.volumeMl != null ? String(produto.volumeMl) : "",
+        qtdMinima: produto.qtdMinimo != null ? String(produto.qtdMinimo) : "",
+        qtdUnidade: produto.qtdUnidade != null ? String(produto.qtdUnidade) : "",
+        categoria: categoriaDe(produto) || "",
+        imagem: produto.imagem ?? "",
+        custoUnitario: produto.custoUnitario != null ? String(produto.custoUnitario) : "",
         idProduto: idProduto,
       });
+      setTentouEditar(false);
       setModalEditar(true);
     }
   }
 
+  function fecharEditar() {
+    setModalEditar(false);
+    setFormEditar({ ...FORM_PRODUTO_VAZIO, idProduto: "" });
+    setTentouEditar(false);
+  }
+
+  function abrirCadastro() {
+    setFormAdicionar(FORM_PRODUTO_VAZIO);
+    setTentouAdicionar(false);
+    setModalAdicionar(true);
+  }
+
+  function fecharCadastro() {
+    setModalAdicionar(false);
+    setFormAdicionar(FORM_PRODUTO_VAZIO);
+    setTentouAdicionar(false);
+  }
+
   async function salvar() {
+    if (enviandoProduto) return;
     const token = localStorage.getItem("tokenAdega");
-    const erroImagem = erroUrlImagem(formEditar.imagem);
-    if (erroImagem) {
-      avisar(erroImagem, "erro");
+    const erros = validarProduto(formEditar, { cadastro: false });
+    if (Object.keys(erros).length > 0) {
+      setTentouEditar(true);
+      focarPrimeiroErro();
       return;
     }
 
-    const produto = {
-      nome: formEditar.nome,
-      preco: Number(formEditar.preco),
-      embalagem: formEditar.embalagem,
-      volumeMl: Number(formEditar.volumeMl),
-      qtdMinima: Number(formEditar.qtdMinima),
-      qtdUnidade: Number(formEditar.qtdUnidade),
-      categoria: formEditar.categoria,
-      // D-O: vazio remove a imagem.
-      imagem: String(formEditar.imagem ?? "").trim(),
-    };
-
+    setEnviandoProduto(true);
     try {
-      await api.put(`/produtos/${formEditar.idProduto}`, produto, {
+      await api.put(`/produtos/${formEditar.idProduto}`, corpoProduto(formEditar), {
         headers: {
           Authorization: `Bearer ${token}`,
         },
       });
 
-      setModalEditar(false);
+      fecharEditar();
       avisar("Produto atualizado.");
       carregarProdutos(mostrarInativos);
-
-      setFormEditar({
-        nome: "",
-        preco: "",
-        embalagem: "",
-        volumeMl: "",
-        qtdMinima: "",
-        qtdUnidade: "",
-        categoria: "",
-        idProduto: "",
-      });
     } catch (error) {
       console.error(error);
       avisar(mensagemDoErro(error, "Não foi possível salvar o produto."), "erro");
+    } finally {
+      setEnviandoProduto(false);
     }
   }
 
@@ -314,34 +600,23 @@ function ProductsPage() {
   }
 
   async function adicionar() {
+    if (enviandoProduto) return;
     const token = localStorage.getItem("tokenAdega");
-
-    console.log("TOKEN:", token);
 
     if (!token) {
       avisar("Sua sessão expirou. Entre novamente.", "erro");
       return;
     }
 
-    const erroImagem = erroUrlImagem(formAdicionar.imagem);
-    if (erroImagem) {
-      avisar(erroImagem, "erro");
+    const erros = validarProduto(formAdicionar, { cadastro: true });
+    if (Object.keys(erros).length > 0) {
+      setTentouAdicionar(true);
+      focarPrimeiroErro();
       return;
     }
 
-    const produto = {
-      nome: formAdicionar.nome,
-      preco: Number(formAdicionar.preco),
-      embalagem: formAdicionar.embalagem,
-      volumeMl: Number(formAdicionar.volumeMl),
-      qtdMinima: Number(formAdicionar.qtdMinima),
-      qtdUnidade: Number(formAdicionar.qtdUnidade || 0),
-      categoria: formAdicionar.categoria,
-      imagem: String(formAdicionar.imagem ?? "").trim(),
-    };
-
-    console.log("PRODUTO ENVIADO:", produto);
-
+    const produto = corpoProduto(formAdicionar);
+    setEnviandoProduto(true);
     try {
       const resposta = await api.post("/produtos", produto, {
         headers: {
@@ -358,15 +633,14 @@ function ProductsPage() {
             ? "Produto cadastrado. O saldo inicial foi registrado no histórico de estoque."
             : "Produto cadastrado."
       );
-      setModalAdicionar(false);
+      fecharCadastro();
       carregarProdutos(mostrarInativos);
       if (novoCombo) setComposicaoDe({ ...resposta.data, iniciarEdicao: true });
     } catch (error) {
-      if (error.response) {
-        console.log("ERRO BACKEND:", textoDoErro(error.response.data));
-      }
       console.error(error);
       avisar(mensagemDoErro(error, "Não foi possível cadastrar o produto."), "erro");
+    } finally {
+      setEnviandoProduto(false);
     }
   }
 
@@ -406,17 +680,6 @@ function ProductsPage() {
       setFormAdicionarEstoque({ idProduto: "", quantidade: "", motivo: "" });
 
       carregarProdutos(mostrarInativos);
-
-      setFormEditar({
-        nome: "",
-        preco: "",
-        embalagem: "",
-        volumeMl: "",
-        qtdMinima: "",
-        qtdUnidade: "",
-        categoria: "",
-        idProduto: "",
-      });
     } catch (error) {
       console.error(error);
       avisar(
@@ -575,7 +838,6 @@ function ProductsPage() {
       }
     });
 
-    console.log("ENCONTRADOS:", encontrados);
     setItensNotaFiscal(encontrados);
 
     if (encontrados.length === 0) {
@@ -666,52 +928,59 @@ function ProductsPage() {
 
   const produtosPaginados = produtosFiltrados.slice(indiceInicial, indiceFinal);
 
+  const temAlteracaoNF = Boolean(textoNotaFiscal || itensNotaFiscal.length > 0);
+
+  function fecharNotaFiscal() {
+    if (temAlteracaoNF) {
+      setConfirmarSaidaNF(true);
+    } else {
+      setModalNotaFiscal(false);
+      setArquivoNotaFiscal(null);
+      setTextoNotaFiscal("");
+      setItensNotaFiscal([]);
+    }
+  }
+
+  const textoSituacao = { zerado: "Sem estoque", baixo: "No mínimo ou abaixo" };
+  const seloSituacao = { zerado: "selo selo-perigo", baixo: "selo selo-alerta" };
+
   return (
-    <div className="produtos-container">
-      <div className="section-produto">
-        <h1 className="titulo">Produtos</h1>
-        <p className="paragrafo">Gerencie os produtos, estoques da sua adega.</p>
-      </div>
-      
+    <section className="pagina produtos">
+      <header className="cabecalho-pagina">
+        <div>
+          <h1>Produtos</h1>
+          <p>Gerencie os produtos, estoques da sua adega.</p>
+        </div>
 
-      <div className="top-bar">
-        <Buscar placeholder="Buscar por nome ou código..." onSearch={mudarFiltro(setTextoBusca)} />
+        <div className="cabecalho-pagina-acoes produtos-acoes-topo">
+          <Buscar placeholder="Buscar por nome ou código..." onSearch={mudarFiltro(setTextoBusca)} />
 
-        <div className="top-bar-buttons">
           {podeDarEntrada && (
-            <button
-              className="btn-add-nf"
-              onClick={() => setModalNotaFiscal(true)}
-            >
+            <button type="button" className="btn-secundario" onClick={() => setModalNotaFiscal(true)}>
               <FileText size={16} aria-hidden="true" />
               Ler nota fiscal
             </button>
           )}
 
           {podeDarEntrada && (
-            <button
-              className="btn-add-estoque"
-              onClick={() => setModalAdicionarEstoque(true)}
-            >
-              <img className="icon-repor-estoque" src={iconCaixaEstoque} alt="" />
+            <button type="button" className="btn-secundario" onClick={() => setModalAdicionarEstoque(true)}>
+              <img className="produtos-icone-estoque" src={iconCaixaEstoque} alt="" />
               Repor estoque
             </button>
           )}
 
           {podeCriar && (
-            <button
-              className="btn-adicionar"
-              onClick={() => setModalAdicionar(true)}
-            >
-              + Cadastrar produto
+            <button type="button" className="btn-primario" onClick={abrirCadastro}>
+              <Plus size={16} aria-hidden="true" />
+              Cadastrar produto
             </button>
           )}
         </div>
-      </div>
+      </header>
 
-      <div className="filtros-produtos">
-        <label>
-          <span>Categoria</span>
+      <div className="filtros-linha">
+        <label className="campo">
+          Categoria
           <select value={filtroCategoria} onChange={(e) => mudarFiltro(setFiltroCategoria)(e.target.value)}>
             <option value="">Todas as categorias</option>
             {categoriasPresentes.map((codigo) => (
@@ -719,144 +988,185 @@ function ProductsPage() {
             ))}
           </select>
         </label>
-        <label>
-          <span>Estoque</span>
+        <label className="campo">
+          Estoque
           <select value={filtroEstoque} onChange={(e) => mudarFiltro(setFiltroEstoque)(e.target.value)}>
             {Object.entries(FILTROS_ESTOQUE).map(([codigo, rotulo]) => (
               <option key={codigo} value={codigo}>{rotulo}</option>
             ))}
           </select>
         </label>
-        <label className="filtro-inativos">
+        <label className="check">
           <input
             type="checkbox"
             checked={mostrarInativos}
             onChange={(e) => alternarInativos(e.target.checked)}
           />
-          <span>Mostrar inativos</span>
+          Mostrar inativos
         </label>
-        <span className="filtros-produtos-contagem" role="status">
+        <span className="filtros-linha-contagem" role="status">
           {produtosFiltrados.length} {produtosFiltrados.length === 1 ? "produto" : "produtos"}
         </span>
       </div>
 
-      <table>
-        <thead>
-          <tr>
-            <th>Produto</th>
-            <th>Categoria</th>
-            <th className="col-num">Estoque</th>
-            <th className="col-num">Mínimo</th>
-            <th className="col-num">Preço de custo</th>
-            <th className="col-num">Preço de venda</th>
-            <th>Ações</th>
-          </tr>
-        </thead>
+      <div className="tabela-wrap">
+        <table className="tabela produtos-tabela">
+          <thead>
+            <tr>
+              <th>Produto</th>
+              <th>Categoria</th>
+              <th className="num">Estoque</th>
+              <th className="num">Mínimo</th>
+              <th className="num">Preço de custo</th>
+              <th className="num">Preço de venda</th>
+              <th className="acoes">Ações</th>
+            </tr>
+          </thead>
 
-        <tbody>
-          {erroCarregar ? (
-            <tr>
-              <td colSpan="7">
-                <section className="estado-erro-produtos" role="alert">
-                  <div className="estado-erro-produtos-icone">
-                    <img src={iconCaixa} alt="" />
-                  </div>
-                  <h2>Erro ao carregar produtos</h2>
-                  <p>Não foi possível carregar os produtos agora. Tente novamente em instantes.</p>
-                </section>
-              </td>
-            </tr>
-          ) : produtosFiltrados.length === 0 ? (
-            <tr>
-              <td colSpan="7" className="produtos-vazio">
-                {filtrosAtivos ? "Nenhum produto encontrado com esses filtros." : "Nenhum produto cadastrado."}
-              </td>
-            </tr>
-          ) : (
-            produtosPaginados.map((item) => {
-              const situacao = situacaoEstoque(item);
-              const aberto = volumesAbertos?.[item.idProduto];
-              return (
-                <tr key={item.idProduto} className={inativo(item) ? "produto-inativo" : undefined}>
-                  <td>
-                    <div className="produto-nome">
-                      <MiniaturaProduto key={item.imagem || "sem-imagem"} url={item.imagem} />
-                      <span>{item.nome}</span>
-                      {inativo(item) && <span className="selo-inativo">Inativo</span>}
-                    </div>
-                  </td>
-                  <td>{rotuloCategoria(categoriaDe(item))}</td>
-                  <td className="col-num">
-                    <span
-                      className={`saldo-estoque saldo-${situacao}`}
-                      title={situacao === "zerado" ? "Sem estoque" : situacao === "baixo" ? "No mínimo ou abaixo" : undefined}
-                    >
-                      {saldoDe(item)}
-                    </span>
-                    {categoriaDe(item) === "BEBIDA_FRACIONADA" && volumesAbertos && (
-                      <span className="saldo-fracionado">
-                        {saldoDe(item) === 1 ? "garrafa fechada" : "garrafas fechadas"}
-                        <br />
-                        {aberto
-                          ? `+ ${formatarMl(aberto.ml)} aberto${aberto.garrafas > 1 ? ` (${aberto.garrafas} garrafas)` : ""}`
-                          : "nenhuma aberta"}
+          <tbody>
+            {erroCarregar ? (
+              <tr>
+                <td colSpan="7">
+                  <Estado tipo="erro" icone={<img src={iconCaixa} alt="" />} titulo="Erro ao carregar produtos">
+                    Não foi possível carregar os produtos agora. Tente novamente em instantes.
+                  </Estado>
+                </td>
+              </tr>
+            ) : produtosFiltrados.length === 0 ? (
+              <tr>
+                <td colSpan="7">
+                  <Estado
+                    icone={<img src={iconCaixa} alt="" />}
+                    titulo={filtrosAtivos ? "Nenhum produto encontrado com esses filtros." : "Nenhum produto cadastrado."}
+                  />
+                </td>
+              </tr>
+            ) : (
+              produtosPaginados.map((item) => {
+                const situacao = situacaoEstoque(item);
+                const aberto = volumesAbertos?.[item.idProduto];
+                return (
+                  <tr key={item.idProduto} className={inativo(item) ? "linha-esmaecida" : undefined}>
+                    <td>
+                      <div className="produto-nome">
+                        <MiniaturaProduto key={item.imagem || "sem-imagem"} url={item.imagem} />
+                        <span>{item.nome}</span>
+                        {inativo(item) && <span className="selo">Inativo</span>}
+                      </div>
+                    </td>
+                    <td><span className="selo">{rotuloCategoria(categoriaDe(item))}</span></td>
+                    <td className="num">
+                      <span
+                        className={seloSituacao[situacao] || "produtos-saldo"}
+                        title={textoSituacao[situacao]}
+                      >
+                        {saldoDe(item)}
                       </span>
-                    )}
-                  </td>
-                  <td className="col-num">{minimoDe(item) ?? "—"}</td>
-                  <td className="col-num">R$ {Number(item.custoUnitario || 0).toFixed(2)}</td>
-                  <td className="col-num">R$ {Number(item.preco || 0).toFixed(2)}</td>
-                  <td>
-                    <div className="acoes-produto">
-                      {podeCriar && (
-                        <button type="button" className="btn-acao" onClick={() => abrirModalEditar(item.idProduto)}>
-                          <Pencil size={14} aria-hidden="true" /> Editar
-                        </button>
+                      {textoSituacao[situacao] && <span className="somente-leitor"> ({textoSituacao[situacao]})</span>}
+                      {categoriaDe(item) === "BEBIDA_FRACIONADA" && volumesAbertos && (
+                        <span className="produtos-fracionado">
+                          {saldoDe(item) === 1 ? "garrafa fechada" : "garrafas fechadas"}
+                          <br />
+                          {aberto
+                            ? `+ ${formatarMl(aberto.ml)} aberto${aberto.garrafas > 1 ? ` (${aberto.garrafas} garrafas)` : ""}`
+                            : "nenhuma aberta"}
+                        </span>
                       )}
-                      {podeVerPrecos && (
-                        <button type="button" className="btn-acao" onClick={() => setHistoricoDe(item)}>
-                          <History size={14} aria-hidden="true" /> Histórico de preços
-                        </button>
+                    </td>
+                    <td className="num">{minimoDe(item) ?? "—"}</td>
+                    <td className="num">
+                      {item.custoUnitario == null ? (
+                        <span className="texto-suave" title="Preço de custo não informado">—</span>
+                      ) : (
+                        `R$ ${Number(item.custoUnitario).toFixed(2)}`
                       )}
-                      {podeVerMovimentos && (
-                        <button
-                          type="button"
-                          className="btn-acao"
-                          onClick={() => navigate(`/historico-estoque?idProduto=${item.idProduto}`)}
-                        >
-                          <ArrowLeftRight size={14} aria-hidden="true" /> Movimentações
-                        </button>
-                      )}
-                      {categoriaDe(item) === "COMBO" && (
-                        <button type="button" className="btn-acao" onClick={() => setComposicaoDe(item)}>
-                          <Layers size={14} aria-hidden="true" /> Composição
-                        </button>
-                      )}
-                      {podeCriar && inativo(item) && (
-                        <button type="button" className="btn-acao btn-acao-reativar" onClick={() => reativar(item)}>
-                          <RotateCcw size={14} aria-hidden="true" /> Reativar
-                        </button>
-                      )}
-                      {podeExcluir && !inativo(item) && (
-                        <button type="button" className="btn-acao btn-acao-perigo" onClick={() => abrirModalExcluir(item)}>
-                          <Trash2 size={14} aria-hidden="true" /> Excluir
-                        </button>
-                      )}
-                      {!podeCriar && !podeVerPrecos && !podeExcluir && !podeVerMovimentos && categoriaDe(item) !== "COMBO" && (
-                        <span className="acoes-vazio">—</span>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })
-          )}
-        </tbody>
-      </table>
+                    </td>
+                    <td className="num">R$ {Number(item.preco || 0).toFixed(2)}</td>
+                    <td className="acoes">
+                      <div className="grupo-acoes produtos-acoes">
+                        {podeCriar && (
+                          <button
+                            type="button"
+                            className="btn-icone btn-icone-marca"
+                            title="Editar"
+                            aria-label={`Editar ${item.nome}`}
+                            onClick={() => abrirModalEditar(item.idProduto)}
+                          >
+                            <Pencil size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                        {podeVerPrecos && (
+                          <button
+                            type="button"
+                            className="btn-icone"
+                            title="Histórico de preços"
+                            aria-label={`Histórico de preços de ${item.nome}`}
+                            onClick={() => setHistoricoDe(item)}
+                          >
+                            <History size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                        {podeVerMovimentos && (
+                          <button
+                            type="button"
+                            className="btn-icone"
+                            title="Movimentações"
+                            aria-label={`Movimentações de ${item.nome}`}
+                            onClick={() => navigate(`/historico-estoque?idProduto=${item.idProduto}`)}
+                          >
+                            <ArrowLeftRight size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                        {categoriaDe(item) === "COMBO" && (
+                          <button
+                            type="button"
+                            className="btn-icone"
+                            title="Composição"
+                            aria-label={`Composição de ${item.nome}`}
+                            onClick={() => setComposicaoDe(item)}
+                          >
+                            <Layers size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                        {podeCriar && inativo(item) && (
+                          <button
+                            type="button"
+                            className="btn-icone btn-icone-marca"
+                            title="Reativar"
+                            aria-label={`Reativar ${item.nome}`}
+                            onClick={() => reativar(item)}
+                          >
+                            <RotateCcw size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                        {podeExcluir && !inativo(item) && (
+                          <button
+                            type="button"
+                            className="btn-icone btn-icone-perigo"
+                            title="Excluir"
+                            aria-label={`Excluir ${item.nome}`}
+                            onClick={() => abrirModalExcluir(item)}
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        )}
+                        {!podeCriar && !podeVerPrecos && !podeExcluir && !podeVerMovimentos && categoriaDe(item) !== "COMBO" && (
+                          <span className="texto-suave">—</span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
 
       {totalPaginas > 1 && (
-        <div className="paginacao-produtos">
+        <nav className="paginacao" aria-label="Paginação dos produtos">
           <button
+            type="button"
             disabled={paginaVisivel === 1}
             onClick={() => setPaginaAtual(paginaVisivel - 1)}
           >
@@ -865,8 +1175,9 @@ function ProductsPage() {
 
           {Array.from({ length: totalPaginas }, (_, index) => (
             <button
+              type="button"
               key={index + 1}
-              className={paginaVisivel === index + 1 ? "pagina-ativa" : ""}
+              aria-current={paginaVisivel === index + 1 ? "page" : undefined}
               onClick={() => setPaginaAtual(index + 1)}
             >
               {index + 1}
@@ -874,17 +1185,21 @@ function ProductsPage() {
           ))}
 
           <button
+            type="button"
             disabled={paginaVisivel === totalPaginas}
             onClick={() => setPaginaAtual(paginaVisivel + 1)}
           >
             Próxima
           </button>
-        </div>
+        </nav>
       )}
 
       {mensagem && (
-        <div className={`mensagem mensagem-${tipoMensagem}`} role={tipoMensagem === "erro" ? "alert" : "status"}>
-          {mensagem}
+        <div className={`toast toast-${tipoMensagem}`} role={tipoMensagem === "erro" ? "alert" : "status"}>
+          <span>{mensagem}</span>
+          <button type="button" className="toast-fechar" aria-label="Fechar mensagem" onClick={() => setMensagem("")}>
+            ×
+          </button>
         </div>
       )}
 
@@ -904,42 +1219,27 @@ function ProductsPage() {
       {/* MODAL LER NOTA FISCAL */}
       {modalNotaFiscal &&
         createPortal(
-          <div
-            className="modal-fundo"
-            onClick={() => {
-              if (textoNotaFiscal || itensNotaFiscal.length > 0) {
-                setConfirmarSaidaNF(true);
-              } else {
-                setModalNotaFiscal(false);
-              }
-            }}
-          >
+          <div className="modal-camada" onClick={fecharNotaFiscal}>
             <div
-              className="modal-caixa modal-caixa-nf"
+              className="modal modal-largo"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="nf-titulo"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="nota-fiscal-cabecalho">
                 <div className="nota-fiscal-cabecalho-icone">
                   <FileText size={26} aria-hidden="true" />
                 </div>
-                <div className="nota-fiscal-cabecalho-texto">
-                  <h2>Ler Nota Fiscal</h2>
-                  <p>Selecione ou arraste o arquivo da nota fiscal para leitura e cadastro dos produtos.</p>
+                <div>
+                  <h2 id="nf-titulo" className="modal-titulo">Ler Nota Fiscal</h2>
+                  <p className="modal-subtitulo">Selecione ou arraste o arquivo da nota fiscal para leitura e cadastro dos produtos.</p>
                 </div>
                 <button
                   type="button"
-                  className="nota-fiscal-fechar"
+                  className="btn-icone"
                   aria-label="Fechar leitura da nota fiscal"
-                  onClick={() => {
-                    if (textoNotaFiscal || itensNotaFiscal.length > 0) {
-                      setConfirmarSaidaNF(true);
-                    } else {
-                      setModalNotaFiscal(false);
-                      setArquivoNotaFiscal(null);
-                      setTextoNotaFiscal("");
-                      setItensNotaFiscal([]);
-                    }
-                  }}
+                  onClick={fecharNotaFiscal}
                 >
                   <X size={18} aria-hidden="true" />
                 </button>
@@ -991,71 +1291,52 @@ function ProductsPage() {
                 </label>
               </div>
 
-              <p className="nota-fiscal-formatos">Formatos aceitos: PDF, JPG, PNG e outras imagens</p>
+              <p className="campo-dica">Formatos aceitos: PDF, JPG, PNG e outras imagens</p>
 
               {textoNotaFiscal && (
-                <div className="form-group">
-                  <label>Texto extraído:</label>
-                  <textarea
-                    value={textoNotaFiscal}
-                    readOnly
-                    rows={10}
-                    style={{
-                      width: "100%",
-                      resize: "vertical",
-                      padding: "10px",
-                      borderRadius: "8px",
-                    }}
-                  />
+                <label className="campo">
+                  Texto extraído:
+                  <textarea value={textoNotaFiscal} readOnly rows={10} />
+                </label>
+              )}
 
-                  {itensNotaFiscal.length > 0 && (
-                    <div className="form-group">
-                      <label>Produtos encontrados:</label>
+              {textoNotaFiscal && itensNotaFiscal.length > 0 && (
+                <div className="campo">
+                  Produtos encontrados:
+                  <div className="tabela-wrap">
+                    <table className="tabela">
+                      <thead>
+                        <tr>
+                          <th>Produto</th>
+                          <th className="num">Qtd NF</th>
+                          <th className="num">Estoque atual</th>
+                          <th className="num">Novo estoque</th>
+                        </tr>
+                      </thead>
 
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Produto</th>
-                            <th>Qtd NF</th>
-                            <th>Estoque atual</th>
-                            <th>Novo estoque</th>
+                      <tbody>
+                        {itensNotaFiscal.map((item) => (
+                          <tr key={item.idProduto}>
+                            <td>{item.nome}</td>
+                            <td className="num">{item.quantidade}</td>
+                            <td className="num">{item.estoqueAtual}</td>
+                            <td className="num">{item.novoEstoque}</td>
                           </tr>
-                        </thead>
-
-                        <tbody>
-                          {itensNotaFiscal.map((item) => (
-                            <tr key={item.idProduto}>
-                              <td>{item.nome}</td>
-                              <td>{item.quantidade}</td>
-                              <td>{item.estoqueAtual}</td>
-                              <td>{item.novoEstoque}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
 
-              <div className="modal-botoes">
-                <button
-                  onClick={() => {
-                    if (textoNotaFiscal || itensNotaFiscal.length > 0) {
-                      setConfirmarSaidaNF(true);
-                    } else {
-                      setModalNotaFiscal(false);
-                      setArquivoNotaFiscal(null);
-                      setTextoNotaFiscal("");
-                      setItensNotaFiscal([]);
-                    }
-                  }}
-                >
+              <div className="modal-acoes">
+                <button type="button" className="btn-secundario" onClick={fecharNotaFiscal}>
                   Fechar
                 </button>
 
                 <button
-                  className="btn-salvar"
+                  type="button"
+                  className={itensNotaFiscal.length > 0 ? "btn-secundario" : "btn-primario"}
                   onClick={lerNotaFiscal}
                   disabled={carregandoNotaFiscal}
                 >
@@ -1064,26 +1345,30 @@ function ProductsPage() {
                 </button>
 
                 {itensNotaFiscal.length > 0 && (
-                  <button
-                    className="btn-salvar"
-                    onClick={confirmarEntradaNotaFiscal}
-                  >
+                  <button type="button" className="btn-primario" onClick={confirmarEntradaNotaFiscal}>
                     Confirmar entrada no estoque
                   </button>
                 )}
               </div>
 
               {confirmarSaidaNF && (
-                <div className="confirmacao-saida-nf">
+                <div className="modal-camada produtos-confirmacao">
                   <div
-                    className="confirmacao-caixa"
+                    className="modal produtos-confirmacao-caixa"
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby="nf-sair-titulo"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <h3>Tem certeza que deseja sair sem finalizar?</h3>
+                    <h3 id="nf-sair-titulo" className="modal-titulo">Tem certeza que deseja sair sem finalizar?</h3>
 
-                    <div className="confirmacao-botoes">
+                    <div className="modal-acoes">
+                      <button type="button" className="btn-secundario" onClick={() => setConfirmarSaidaNF(false)}>
+                        Não
+                      </button>
                       <button
-                        className="btn-sim-sair"
+                        type="button"
+                        className="btn-perigo"
                         onClick={() => {
                           setModalNotaFiscal(false);
                           setConfirmarSaidaNF(false);
@@ -1093,13 +1378,6 @@ function ProductsPage() {
                         }}
                       >
                         Sim
-                      </button>
-
-                      <button
-                        className="btn-nao-sair"
-                        onClick={() => setConfirmarSaidaNF(false)}
-                      >
-                        Não
                       </button>
                     </div>
                   </div>
@@ -1115,138 +1393,44 @@ function ProductsPage() {
       {modalEditar &&
         createPortal(
           <div
-            className="modal-fundo"
+            className="modal-camada"
             onClick={() => {
               setModalProdutoOrigem("editar");
               setConfirmarSaidaProduto(true);
             }}
           >
-            <div
-              className="modal-caixa modal-caixa-scroll"
+            <form
+              className="modal modal-largo"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="produto-editar-titulo"
+              noValidate
               onClick={(e) => e.stopPropagation()}
+              onSubmit={(e) => {
+                e.preventDefault();
+                salvar();
+              }}
             >
-              <h3>Editar Produto</h3>
+              <h3 id="produto-editar-titulo" className="modal-titulo">
+                <Pencil size={20} aria-hidden="true" />
+                Editar Produto
+              </h3>
 
-              <div className="form-group">
-                <label>Nome:</label>
-                <input
-                  value={formEditar.nome}
-                  onChange={(e) =>
-                    setFormEditar({ ...formEditar, nome: e.target.value })
-                  }
-                />
-              </div>
+              <CamposProduto
+                form={formEditar}
+                setForm={setFormEditar}
+                erros={errosVisiveis(validarProduto(formEditar, { cadastro: false }), formEditar, tentouEditar)}
+                cadastro={false}
+                precoBloqueado={!temPermissao("produtos_preco")}
+              />
 
-              <div className="form-group">
-                <label>Preço:</label>
-                <input
-                  type="number"
-                  value={formEditar.preco}
-                  disabled={!temPermissao("produtos_preco")}
-                  title={temPermissao("produtos_preco") ? undefined : "Você não tem permissão para alterar preços"}
-                  onChange={(e) =>
-                    setFormEditar({ ...formEditar, preco: e.target.value })
-                  }
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Embalagem:</label>
-                <select
-                  value={formEditar.embalagem}
-                  onChange={(e) =>
-                    setFormEditar({ ...formEditar, embalagem: e.target.value })
-                  }
-                >
-                  <option value="ND" disabled>
-                    Selecione uma Embalagem
-                  </option>
-                  <option value="GARRAFA">Garrafa</option>
-                  <option value="LATA">Lata</option>
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label>Volume (ml):</label>
-                <input
-                  type="number"
-                  value={formEditar.volumeMl}
-                  onChange={(e) =>
-                    setFormEditar({ ...formEditar, volumeMl: e.target.value })
-                  }
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Qtd mínima:</label>
-                <input
-                  type="number"
-                  value={formEditar.qtdMinima}
-                  onChange={(e) =>
-                    setFormEditar({ ...formEditar, qtdMinima: e.target.value })
-                  }
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Qtd unidade:</label>
-                <input
-                  type="number"
-                  value={formEditar.qtdUnidade}
-                  onChange={(e) =>
-                    setFormEditar({
-                      ...formEditar,
-                      qtdUnidade: e.target.value,
-                    })
-                  }
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Imagem (URL):</label>
-                <input
-                  type="url"
-                  inputMode="url"
-                  maxLength={TAMANHO_MAX_IMAGEM}
-                  placeholder="https://... (opcional)"
-                  value={formEditar.imagem ?? ""}
-                  onChange={(e) =>
-                    setFormEditar({ ...formEditar, imagem: e.target.value })
-                  }
-                />
-                {erroUrlImagem(formEditar.imagem) ? (
-                  <small className="campo-erro">{erroUrlImagem(formEditar.imagem)}</small>
-                ) : (
-                  <small className="campo-dica">Deixe vazio para ficar sem imagem.</small>
-                )}
-              </div>
-
-              <div className="form-group">
-                <label>Categoria:</label>
-                <select
-                  value={formEditar.categoria}
-                  onChange={(e) =>
-                    setFormEditar({ ...formEditar, categoria: e.target.value })
-                  }
-                >
-                  <option value="" disabled>
-                    Selecione uma Categoria
-                  </option>
-                  <option value="BEBIDA_UNIDADE">Bebida Unidade</option>
-                  <option value="BEBIDA_FRACIONADA">Bebida Fracionada</option>
-                  <option value="DIVERSOS">Diversos</option>
-                  <option value="DRINK">Dose</option>
-                  <option value="COMBO">Combo</option>
-                </select>
-              </div>
-
-              <div className="modal-botoes">
-                <button onClick={() => setModalEditar(false)}>Cancelar</button>
-                <button className="btn-salvar" onClick={salvar}>
-                  Salvar
+              <div className="modal-acoes">
+                <button type="button" className="btn-secundario" onClick={fecharEditar}>Cancelar</button>
+                <button type="submit" className="btn-primario" disabled={enviandoProduto}>
+                  {enviandoProduto ? "Salvando..." : "Salvar"}
                 </button>
               </div>
-            </div>
+            </form>
           </div>,
           document.body
         )}
@@ -1255,158 +1439,49 @@ function ProductsPage() {
       {modalAdicionar &&
         createPortal(
           <div
-            className="modal-fundo"
+            className="modal-camada"
             onClick={() => {
               setModalProdutoOrigem("adicionar");
               setConfirmarSaidaProduto(true);
             }}
           >
-            <div
-              className="modal-caixa modal-caixa-scroll"
+            <form
+              className="modal modal-largo"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="produto-novo-titulo"
+              noValidate
               onClick={(e) => e.stopPropagation()}
+              onSubmit={(e) => {
+                e.preventDefault();
+                adicionar();
+              }}
             >
-              <h3 className="modal-titulo-novo-produto">
-                <img src={iconCaixa} alt="" />
-                Novo Produto
-              </h3>
-              <p>Preencha as informações para cadastrar um novo produto no seu estoque</p>
-
-              <div className="form-group">
-                <label>Nome:</label>
-                <input
-                  value={formAdicionar.nome}
-                  onChange={(e) =>
-                    setFormAdicionar({ ...formAdicionar, nome: e.target.value })
-                  }
-                />
+              <div>
+                <h3 id="produto-novo-titulo" className="modal-titulo">
+                  <img className="produtos-icone-modal" src={iconCaixa} alt="" />
+                  Novo Produto
+                </h3>
+                <p className="modal-subtitulo">Preencha as informações para cadastrar um novo produto no seu estoque</p>
               </div>
 
-              <div className="form-group">
-                <label>Preço:</label>
-                <input
-                  type="number"
-                  value={formAdicionar.preco}
-                  onChange={(e) =>
-                    setFormAdicionar({
-                      ...formAdicionar,
-                      preco: e.target.value,
-                    })
-                  }
-                />
-              </div>
+              <CamposProduto
+                form={formAdicionar}
+                setForm={setFormAdicionar}
+                erros={errosVisiveis(validarProduto(formAdicionar, { cadastro: true }), formAdicionar, tentouAdicionar)}
+                cadastro
+                precoBloqueado={false}
+              />
 
-              <div className="form-group">
-                <label>Embalagem:</label>
-                <select
-                  value={formAdicionar.embalagem}
-                  onChange={(e) =>
-                    setFormAdicionar({
-                      ...formAdicionar,
-                      embalagem: e.target.value,
-                    })
-                  }
-                >
-                  <option value="ND" disabled>
-                    Selecione uma Embalagem
-                  </option>
-                  <option value="GARRAFA">Garrafa</option>
-                  <option value="LATA">Lata</option>
-                  <option value="Pacote">Pacote</option>
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label>Volume (ml):</label>
-                <input
-                  type="number"
-                  value={formAdicionar.volumeMl}
-                  onChange={(e) =>
-                    setFormAdicionar({
-                      ...formAdicionar,
-                      volumeMl: e.target.value,
-                    })
-                  }
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Qtd mínima:</label>
-                <input
-                  type="number"
-                  value={formAdicionar.qtdMinima}
-                  onChange={(e) =>
-                    setFormAdicionar({
-                      ...formAdicionar,
-                      qtdMinima: e.target.value,
-                    })
-                  }
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Qtd unidade:</label>
-                <input
-                  type="number"
-                  value={formAdicionar.qtdUnidade}
-                  onChange={(e) =>
-                    setFormAdicionar({
-                      ...formAdicionar,
-                      qtdUnidade: e.target.value,
-                    })
-                  }
-                />
-              </div>
-
-              <div className="form-group">
-                <label>Imagem (URL):</label>
-                <input
-                  type="url"
-                  inputMode="url"
-                  maxLength={TAMANHO_MAX_IMAGEM}
-                  placeholder="https://... (opcional)"
-                  value={formAdicionar.imagem ?? ""}
-                  onChange={(e) =>
-                    setFormAdicionar({ ...formAdicionar, imagem: e.target.value })
-                  }
-                />
-                {erroUrlImagem(formAdicionar.imagem) ? (
-                  <small className="campo-erro">{erroUrlImagem(formAdicionar.imagem)}</small>
-                ) : (
-                  <small className="campo-dica">Deixe vazio para ficar sem imagem.</small>
-                )}
-              </div>
-
-              <div className="form-group">
-                <label>Categoria:</label>
-                <select
-                  value={formAdicionar.categoria}
-                  onChange={(e) =>
-                    setFormAdicionar({
-                      ...formAdicionar,
-                      categoria: e.target.value,
-                    })
-                  }
-                >
-                  <option value="" disabled>
-                    Selecione uma Categoria
-                  </option>
-                  <option value="BEBIDA_UNIDADE">Bebida Unidade</option>
-                  <option value="BEBIDA_FRACIONADA">Bebida Fracionada</option>
-                  <option value="DIVERSOS">Diversos</option>
-                  <option value="DRINK">Dose</option>
-                  <option value="COMBO">Combo</option>
-                </select>
-              </div>
-
-              <div className="modal-botoes">
-                <button onClick={() => setModalAdicionar(false)}>
+              <div className="modal-acoes">
+                <button type="button" className="btn-secundario" onClick={fecharCadastro}>
                   Cancelar
                 </button>
-                <button className="btn-salvar" onClick={adicionar}>
-                  Adicionar
+                <button type="submit" className="btn-primario" disabled={enviandoProduto}>
+                  {enviandoProduto ? "Salvando..." : "Adicionar"}
                 </button>
               </div>
-            </div>
+            </form>
           </div>,
           document.body
         )}
@@ -1414,16 +1489,18 @@ function ProductsPage() {
       {/* MODAL ADICIONAR AO ESTOQUE */}
       {modalAdicionarEstoque &&
         createPortal(
-          <div className="modal-fundo">
-            <div className="modal-caixa modal-caixa-estoque">
-              <h3 className="modal-caixa-titulo-estoque">
-                <img src={iconCaixa} alt="" />
-                Adicionar ao Estoque
-              </h3>
-              <p>Selecione o produto e informe a quantidade</p>
+          <div className="modal-camada">
+            <div className="modal" role="dialog" aria-modal="true" aria-labelledby="produto-estoque-titulo">
+              <div>
+                <h3 id="produto-estoque-titulo" className="modal-titulo">
+                  <img className="produtos-icone-modal" src={iconCaixa} alt="" />
+                  Adicionar ao Estoque
+                </h3>
+                <p className="modal-subtitulo">Selecione o produto e informe a quantidade</p>
+              </div>
 
-              <div className="form-group">
-                <label>Nome <span>*</span></label>
+              <label className="campo">
+                <span>Nome <span className="campo-obrigatorio">*</span></span>
                 <select
                   value={formAdicionarEstoque.idProduto}
                   onChange={(e) =>
@@ -1440,10 +1517,10 @@ function ProductsPage() {
                     </option>
                   ))}
                 </select>
-              </div>
+              </label>
 
-              <div className="form-group">
-                <label>Quantidade <span> *</span></label>
+              <label className="campo">
+                <span>Quantidade <span className="campo-obrigatorio">*</span></span>
                 <input
                   placeholder="Digite a quantidade"
                   type="number"
@@ -1455,13 +1532,11 @@ function ProductsPage() {
                       quantidade: e.target.value,
                     })
                   }
-                  
                 />
-                
-              </div>
+              </label>
 
-              <div className="form-group">
-                <label>Motivo (opcional)</label>
+              <label className="campo">
+                Motivo (opcional)
                 <input
                   placeholder="Ex.: compra do fornecedor X"
                   maxLength={255}
@@ -1474,10 +1549,12 @@ function ProductsPage() {
                   }
                 />
                 <small className="campo-dica">{formAdicionarEstoque.motivo.length}/255 · vai para o histórico de estoque</small>
-              </div>
+              </label>
 
-              <div className="modal-botoes">
-                <button className="btn-cancelar"
+              <div className="modal-acoes">
+                <button
+                  type="button"
+                  className="btn-secundario"
                   onClick={() => {
                     setModalAdicionarEstoque(false);
                     setFormAdicionarEstoque({ idProduto: "", quantidade: "", motivo: "" });
@@ -1485,7 +1562,7 @@ function ProductsPage() {
                 >
                   Cancelar
                 </button>
-                <button className="btn-salvar" onClick={salvarAdicaoEstoque}>
+                <button type="button" className="btn-primario" onClick={salvarAdicaoEstoque}>
                   Confirmar
                 </button>
               </div>
@@ -1497,20 +1574,22 @@ function ProductsPage() {
       {/* MODAL EXCLUIR */}
       {modalExcluir &&
         createPortal(
-          <div className="modal-fundo">
-            <div className="modal-caixa">
-              <h3>Excluir produto</h3>
-              <p>
+          <div className="modal-camada">
+            <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="produto-excluir-titulo">
+              <h3 id="produto-excluir-titulo" className="modal-titulo">Excluir produto</h3>
+              <p className="produtos-texto-modal">
                 Excluir o produto{" "}
                 <strong>{produtoParaExcluir?.nome}</strong>?
               </p>
-              <p className="aviso-exclusao">
+              <p className="aviso aviso-alerta">
                 Ele sai da lista de produtos e do PDV. Vendas antigas, histórico de preços e movimentos de
                 estoque são mantidos. Dá para reativar depois em "Mostrar inativos".
               </p>
 
-              <div className="modal-botoes">
+              <div className="modal-acoes">
                 <button
+                  type="button"
+                  className="btn-secundario"
                   onClick={() => {
                     setModalExcluir(false);
                     setProdutoParaExcluir(null);
@@ -1518,11 +1597,7 @@ function ProductsPage() {
                 >
                   Cancelar
                 </button>
-                <button
-                  className="btn-add-estoque"
-                  style={{ backgroundColor: "#d9534f", color: "white" }}
-                  onClick={excluir}
-                >
+                <button type="button" className="btn-perigo" onClick={excluir}>
                   Excluir produto
                 </button>
               </div>
@@ -1533,20 +1608,37 @@ function ProductsPage() {
 
       {confirmarSaidaProduto &&
         createPortal(
-          <div className="confirmacao-saida-nf">
-            <div className="confirmacao-caixa">
-              <h3>Tem certeza que deseja sair sem finalizar?</h3>
+          <div className="modal-camada produtos-confirmacao">
+            <div
+              className="modal produtos-confirmacao-caixa"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="produto-sair-titulo"
+            >
+              <h3 id="produto-sair-titulo" className="modal-titulo">Tem certeza que deseja sair sem finalizar?</h3>
 
-              <div className="confirmacao-botoes">
+              <div className="modal-acoes">
                 <button
-                  className="btn-sim-sair"
+                  type="button"
+                  className="btn-secundario"
+                  onClick={() => {
+                    setConfirmarSaidaProduto(false);
+                    setModalProdutoOrigem(null);
+                  }}
+                >
+                  Não
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-perigo"
                   onClick={() => {
                     if (modalProdutoOrigem === "editar") {
-                      setModalEditar(false);
+                      fecharEditar();
                     }
 
                     if (modalProdutoOrigem === "adicionar") {
-                      setModalAdicionar(false);
+                      fecharCadastro();
                     }
 
                     setConfirmarSaidaProduto(false);
@@ -1555,22 +1647,12 @@ function ProductsPage() {
                 >
                   Sim
                 </button>
-
-                <button
-                  className="btn-nao-sair"
-                  onClick={() => {
-                    setConfirmarSaidaProduto(false);
-                    setModalProdutoOrigem(null);
-                  }}
-                >
-                  Não
-                </button>
               </div>
             </div>
           </div>,
           document.body
         )}
-    </div>
+    </section>
   );
 }
 

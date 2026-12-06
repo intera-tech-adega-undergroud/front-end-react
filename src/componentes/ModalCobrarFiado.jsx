@@ -141,9 +141,9 @@ function ModalCobrarFiado({ registro, onFechar, onPago }) {
   if (comprovante) {
     const quitou = Number(comprovante.saldoDevedor) <= 0;
     return (
-      <div className="modal-overlay" onClick={onFechar}>
-        <div className="modal-box" role="dialog" aria-modal="true" aria-labelledby="cf-comprovante" onClick={(e) => e.stopPropagation()}>
-          <h2 id="cf-comprovante">Pagamento registrado</h2>
+      <div className="modal-camada" onClick={onFechar}>
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="cf-comprovante" onClick={(e) => e.stopPropagation()}>
+          <h2 id="cf-comprovante" className="modal-titulo">Pagamento registrado</h2>
           <dl className="cf-comprovante">
             <div><dt>Recebimento</dt><dd>#{comprovante.idRecebimento}</dd></div>
             <div><dt>Cliente</dt><dd>{comprovante.cliente ?? registro.cliente}</dd></div>
@@ -161,8 +161,8 @@ function ModalCobrarFiado({ registro, onFechar, onPago }) {
               </dd>
             </div>
           </dl>
-          <div className="modal-actions">
-            <button type="button" className="btn-salvar" onClick={onFechar} autoFocus>Fechar</button>
+          <div className="modal-acoes">
+            <button type="button" className="btn-primario" onClick={onFechar} autoFocus>Fechar</button>
           </div>
         </div>
       </div>
@@ -170,20 +170,17 @@ function ModalCobrarFiado({ registro, onFechar, onPago }) {
   }
 
   return (
-    <div className="modal-overlay" onClick={onFechar}>
-      <form className="modal-box" role="dialog" aria-modal="true" aria-labelledby="cf-titulo" onClick={(e) => e.stopPropagation()} onSubmit={confirmar}>
-        <div className="cobrar-modal-header">
-          <h2 id="cf-titulo">Cobrar Fiado</h2>
-          <button type="button" className="btn-cancelar" onClick={onFechar}>Cancelar</button>
-        </div>
+    <div className="modal-camada" onClick={onFechar}>
+      <form className="modal" role="dialog" aria-modal="true" aria-labelledby="cf-titulo" onClick={(e) => e.stopPropagation()} onSubmit={confirmar}>
+        <h2 id="cf-titulo" className="modal-titulo">Cobrar Fiado</h2>
 
-        <div className="modal-info">
+        <div className="cf-resumo">
           <p><strong>Cliente:</strong> {registro.cliente}</p>
           <p><strong>Total da dívida:</strong> {moeda(registro.valor)}</p>
         </div>
 
         {registro.compras && registro.compras.length > 0 && (
-          <div className="cobrar-modal-list">
+          <div className="cf-compras">
             <h3>Compras</h3>
             <ul>
               {registro.compras.map((compra, index) => (
@@ -199,7 +196,7 @@ function ModalCobrarFiado({ registro, onFechar, onPago }) {
         {/* Caixa: o pagamento entra no caixa aberto de quem recebe. */}
         {carregandoCaixas && <p className="cf-info">Verificando seu caixa aberto…</p>}
         {semCaixa && (
-          <div className="cf-aviso" role="alert">
+          <div className="aviso aviso-alerta" role="alert">
             Você não tem caixa aberto. O pagamento de fiado entra no caixa, então é preciso abrir um antes.{" "}
             {temPermissao("caixa_abrir_fechar")
               ? <Link to="/caixas">Abrir caixa</Link>
@@ -215,9 +212,9 @@ function ModalCobrarFiado({ registro, onFechar, onPago }) {
           <p className="cf-info">Entra no seu caixa: {rotuloCaixa(caixas.lista[0])}.</p>
         )}
 
-        <div className="cobrar-modal-form">
+        <div className="cf-campos">
           {!carregandoCaixas && caixas.lista.length > 1 && (
-            <div className="modal-input-group">
+            <div className="campo">
               <label htmlFor="cf-caixa">Caixa</label>
               <select id="cf-caixa" value={idCaixaValido} onChange={(e) => setIdCaixa(e.target.value)}>
                 <option value="">Deixar o sistema escolher (seu caixa aberto)</option>
@@ -228,7 +225,7 @@ function ModalCobrarFiado({ registro, onFechar, onPago }) {
             </div>
           )}
 
-          <div className="modal-input-group">
+          <div className="campo">
             <label htmlFor="cf-valor">Valor que ele vai pagar agora</label>
             <input
               id="cf-valor"
@@ -241,7 +238,7 @@ function ModalCobrarFiado({ registro, onFechar, onPago }) {
             />
           </div>
 
-          <div className="modal-input-group">
+          <div className="campo">
             <label htmlFor="cf-forma">Forma de pagamento</label>
             <select id="cf-forma" value={formaPagamento} onChange={(e) => setFormaPagamento(e.target.value)} disabled={semCaixa}>
               {FORMAS.map(([codigo, rotulo]) => (
@@ -250,7 +247,7 @@ function ModalCobrarFiado({ registro, onFechar, onPago }) {
             </select>
           </div>
 
-          <div className="modal-input-group">
+          <div className="campo">
             <label htmlFor="cf-obs">Observação (opcional)</label>
             <input
               id="cf-obs"
@@ -264,14 +261,14 @@ function ModalCobrarFiado({ registro, onFechar, onPago }) {
             <span className="cf-contador">{observacao.length}/{TAMANHO_OBSERVACAO}</span>
           </div>
 
-          {erro && <p className="erro-pagamento" role="alert">{erro}</p>}
+          {erro && <p className="aviso aviso-perigo" role="alert">{erro}</p>}
         </div>
 
-        <div className="modal-actions">
-          <button type="submit" className="btn-salvar" disabled={enviando || semCaixa || carregandoCaixas}>
+        <div className="modal-acoes">
+          <button type="button" className="btn-secundario" onClick={onFechar}>Cancelar</button>
+          <button type="submit" className="btn-primario" disabled={enviando || semCaixa || carregandoCaixas}>
             {enviando ? "Registrando…" : "Confirmar pagamento"}
           </button>
-          <button type="button" className="btn-cancelar" onClick={onFechar}>Fechar</button>
         </div>
       </form>
     </div>

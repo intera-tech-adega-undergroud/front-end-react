@@ -178,6 +178,17 @@ function corpoProduto(form) {
   };
 }
 
+// Texto de ajuda do "Preço de custo" por categoria (só texto; a regra é a mesma para todas).
+function dicaCusto(categoria) {
+  if (categoria === "BEBIDA_FRACIONADA") {
+    return "Opcional. Vazio = calculado pela garrafa de origem (custo da garrafa × ml da dose ÷ ml da garrafa). Preencha para sobrescrever.";
+  }
+  if (categoria === "DRINK") {
+    return "Opcional. Sem custo informado, o lucro do dia não é calculado quando houver drink vendido.";
+  }
+  return "Opcional. Deixe vazio se não souber.";
+}
+
 // Mesmos rótulos das demais telas (utils/categorias).
 const CATEGORIAS_FORM = Object.fromEntries(
   ["BEBIDA_UNIDADE", "BEBIDA_FRACIONADA", "DIVERSOS", "DRINK", "COMBO"].map((codigo) => [codigo, rotuloCategoria(codigo)])
@@ -247,7 +258,7 @@ function CamposProduto({ form, setForm, erros, cadastro, precoBloqueado, garrafa
               Custo acima do preço de venda: a venda dará prejuízo
             </small>
           ) : (
-            <small id={`${id("custoUnitario")}-dica`} className="campo-dica">Opcional. Deixe vazio se não souber.</small>
+            <small id={`${id("custoUnitario")}-dica`} className="campo-dica">{dicaCusto(form.categoria)}</small>
           )
         )}
       </label>

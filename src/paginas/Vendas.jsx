@@ -30,6 +30,12 @@ function itemBloqueado(mensagem) {
   return null;
 }
 
+// Texto do erro devolvido pelo back (ex.: 400 "total da venda não pode ser zero"), em qualquer dos formatos usuais.
+function mensagemDoBack(data) {
+  if (typeof data === "string") return data.trim() || null;
+  return data?.message ?? data?.mensagem ?? data?.erro ?? null;
+}
+
 // Código de cada forma de pagamento no backend (tabela dmsao_forma_pagamento).
 const autenticacao = () => ({
   headers: { Authorization: `Bearer ${localStorage.getItem("tokenAdega")}` }
@@ -86,6 +92,8 @@ function VendasPage() {
   const [descontoTipo, setDescontoTipo] = useState("VALOR");
   const [valorRecebido, setValorRecebido] = useState("");
   const [mensagem, setMensagem] = useState("");
+  // Recusa do back na finalização. Guarda o carrinho da tentativa: ao mexer no carrinho o aviso some sozinho.
+  const [erroVenda, setErroVenda] = useState(null);
   const [clientes, setClientes] = useState([])
   const [clienteSelecionado, setClienteSelecionado] = useState('')
   // { [idProduto]: PrecoPromocionalDTO } das promoções vigentes.
@@ -387,6 +395,7 @@ function VendasPage() {
 
   // --- FINALIZAR VENDA (ASYNC PARA BACKEND) ---
   async function finalizarVenda() {
+    setErroVenda(null);
 
     if (erroDesconto) {
       setMensagem("Corrija o desconto antes de finalizar.");
@@ -536,7 +545,7 @@ function VendasPage() {
       console.error(erro)
 
       const status = erro.response?.status
-      const detalhe = erro.response?.data?.message
+      const detalhe = mensagemDoBack(erro.response?.data)
       // Caixa fechado ou inexistente: atualiza a lista para o operador escolher outro.
       if (status === 404 || status === 409) setVersaoCaixas((v) => v + 1)
       // 400 pode ser pagamento que não soma o total promocional: atualiza as promoções exibidas.
@@ -549,13 +558,17 @@ function VendasPage() {
         setProdutosBanco((lista) => lista.filter((produto) => produto.idProduto !== bloqueado.idProduto))
       }
 
-      setMensagem(
-        bloqueado
+      // Erro fica junto ao botão (não some com o tempo); o carrinho é mantido para o operador corrigir.
+      setMensagem("")
+      setErroVenda({
+        carrinho,
+        texto: bloqueado
           ? "Venda não finalizada: há item excluído do cadastro no carrinho. Veja o aviso no item."
           : detalhe && [400, 403, 404, 409].includes(status)
             ? detalhe
             : "Erro ao finalizar venda."
-      )
+      })
+      return
     }
 
     setTimeout(() => setMensagem(""), 5000);
@@ -1002,6 +1015,9 @@ function VendasPage() {
               <img src={iconMoney} alt="" />
               Finalizar Venda
             </button>
+            {erroVenda && erroVenda.carrinho === carrinho && (
+              <p className="aviso aviso-perigo pdv-erro-venda" role="alert">{erroVenda.texto}</p>
+            )}
             {mensagem && <div className="mensagem-pdv" role="status">{mensagem}</div>}
             {ultimaVenda && podeVerComprovante && (
               <button type="button" className="pdv-ver-comprovante" onClick={() => setComprovanteAberto(true)}>

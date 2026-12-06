@@ -304,7 +304,7 @@ function PainelVendas({ podeVerReposicao }) {
           <CardFaturamento resumo={resumo} />
           <div className="db-kpis">
             <Kpi rotulo="Vendas" valor={inteiro(resumo.quantidadeVendas)} detalhe="concluídas" />
-            <Kpi rotulo="Itens vendidos" valor={inteiro(resumo.quantidadeItens)} detalhe="unidades" />
+            <Kpi rotulo="Itens vendidos" valor={inteiro(resumo.quantidadeItensLiquida ?? resumo.quantidadeItens)} detalhe="unidades" />
             {'lucroBrutoEstimado' in resumo && <CardLucroBruto resumo={resumo} />}
             <Kpi
               rotulo="Canceladas"

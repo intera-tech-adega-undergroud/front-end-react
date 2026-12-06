@@ -1,5 +1,6 @@
-/* Uma rolagem só: a da página. A lista de resultados e o carrinho crescem com o conteúdo; o painel de
-   pagamento fica preso no topo (sticky) com total e Finalizar sempre visíveis. */
+/* Uma rolagem só: a da página. Nenhum contêiner do PDV rola por dentro: lista de resultados, carrinho e
+   painel de pagamento têm altura natural. O painel acompanha a rolagem (sticky no topo) e o rodapé dele
+   (total + Finalizar) gruda na borda de baixo da janela, então o botão fica sempre alcançável. */
 .vendas-container {
   background: var(--cor-fundo);
   color: var(--cor-texto);
@@ -77,30 +78,28 @@
   gap: 14px;
 }
 
-/* Painel de pagamento: acompanha a rolagem da página. Só rola por dentro se ele mesmo for maior que a tela
-   (ex.: muitas formas de pagamento divididas); total e Finalizar ficam fixos no rodapé. */
+/* Painel de pagamento: sem altura máxima nem rolagem interna. Se ficar mais alto que a janela (ex.: muitas
+   formas divididas), o rodapé continua visível pelo sticky abaixo e o resto aparece rolando a página. */
 .resumo-financeiro {
   position: sticky;
   top: calc(var(--altura-header) + var(--espaco-4));
-  max-height: calc(100vh - var(--altura-header) - 2 * var(--espaco-4));
-  overflow: hidden;
+  align-self: start;
 }
 
 .resumo-conteudo {
-  flex: 1;
-  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 15px;
-  overflow-y: auto;
-  scrollbar-color: var(--cor-borda) transparent;
 }
 
 .resumo-rodape {
-  flex-shrink: 0;
+  position: sticky;
+  bottom: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding-bottom: var(--espaco-2);
+  background: var(--cor-superficie-2);
 }
 
 .resumo-rodape .total-final {
@@ -355,12 +354,6 @@ td {
   display: flex;
   flex-direction: column;
   gap: 15px;
-}
-
-.resumo-financeiro {
-  position: sticky;
-  top: 76px;
-  align-self: start;
 }
 
 .financeiro-linha {
@@ -727,6 +720,12 @@ td {
   transform: scale(0.98);
 }
 
+/* Recusa do back na finalização (ex.: 400 por total zero): visual de .aviso.aviso-perigo, só o ajuste aqui. */
+.pdv-erro-venda {
+  font-size: var(--fonte-pequena);
+  text-align: center;
+}
+
 .mensagem-pdv {
   text-align: center;
   margin-top: 5px;
@@ -735,23 +734,10 @@ td {
   font-weight: bold;
 }
 
+/* Coluna única: o painel vem abaixo do carrinho, sem sticky no topo; o rodapé continua grudado embaixo. */
 @media (max-width: 900px) {
   .resumo-financeiro {
     position: static;
-    max-height: none;
-    overflow: visible;
-  }
-
-  .resumo-conteudo {
-    overflow: visible;
-  }
-
-  /* Em tela estreita o painel não tem altura própria: o rodapé gruda no fim da janela */
-  .resumo-rodape {
-    position: sticky;
-    bottom: 0;
-    padding-bottom: 8px;
-    background: var(--cor-superficie-2);
   }
 }
 

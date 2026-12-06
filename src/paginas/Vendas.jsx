@@ -1,7 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { Plus, ShoppingCart, Trash2, User } from "lucide-react";
-import "../componentes/Buscar.css";
+import { GlassWater, Layers, Martini, Minus, Package, Plus, ShoppingCart, Trash2, User, Wine } from "lucide-react";
 import iconMoney from "../assets/iconMoney.svg";
 import "./Vendas.css";
 import api, { textoDoErro } from "../services/api";
@@ -68,6 +67,54 @@ const ORDENACOES = {
   PRECO_DESC: { rotulo: "Maior preço", comparar: (a, b) => Number(b.preco) - Number(a.preco) },
 }
 
+// Catálogo em cartões: mostra um lote por vez ("Mostrar mais") em vez de rolagem interna.
+const PRODUTOS_POR_LOTE = 12
+// Carrinho: até 8 linhas na altura natural; acima disso a lista ganha rolagem própria (única exceção).
+const LINHAS_CARRINHO_VISIVEIS = 8
+// Sem saldo próprio (mesma regra de Perdas): o combo baixa os componentes; o drink, a garrafa.
+const SEM_SALDO_PROPRIO = ["COMBO", "DRINK"]
+const ICONE_CATEGORIA = {
+  BEBIDA_UNIDADE: Wine,
+  BEBIDA_FRACIONADA: GlassWater,
+  DRINK: Martini,
+  COMBO: Layers,
+}
+
+const idPaiDe = (produto) => produto?.produtoPai?.idProduto ?? produto?.idProdutoPai ?? null
+
+// Doses disponíveis de uma dose (BEBIDA_FRACIONADA com garrafa de origem): (ml aberto + garrafas fechadas × volume
+// da garrafa) ÷ volume da dose, como a venda consome no back. null quando não dá para calcular (sem garrafa de
+// origem, sem volumes ou sem a consulta de garrafas abertas): o cartão mostra só o saldo.
+function dosesDisponiveis(dose, produtosPorId, mlAbertoPorProduto) {
+  if (!mlAbertoPorProduto || categoriaDe(dose) !== "BEBIDA_FRACIONADA") return null
+  const idPai = idPaiDe(dose)
+  if (idPai == null) return null
+  const pai = produtosPorId.get(idPai) ?? dose.produtoPai
+  const mlDose = Number(dose.volumeMl)
+  const mlGarrafa = Number(pai?.volumeMl)
+  if (!(mlDose > 0) || !(mlGarrafa > 0)) return null
+  const fechadas = Math.max(0, Number(pai.qtdUnidade ?? 0))
+  return Math.floor(((mlAbertoPorProduto[idPai] ?? 0) + fechadas * mlGarrafa) / mlDose)
+}
+
+// Linha de saldo e selo do cartão. null para quem não tem saldo próprio.
+function estoqueDoCartao(produto, doses) {
+  if (SEM_SALDO_PROPRIO.includes(categoriaDe(produto))) return null
+  if (doses != null) {
+    return {
+      texto: `${doses} ${doses === 1 ? "dose disponível" : "doses disponíveis"}`,
+      selo: doses <= 0 ? { classe: "selo-perigo", texto: "Sem doses" } : null,
+    }
+  }
+  const saldo = Number(produto.qtdUnidade ?? 0)
+  const minimo = produto.qtdMinimo == null ? null : Number(produto.qtdMinimo)
+  let selo = null
+  if (saldo < 0) selo = { classe: "selo-perigo", texto: "Estoque negativo" }
+  else if (saldo === 0) selo = { classe: "selo-perigo", texto: "Sem estoque" }
+  else if (minimo != null && saldo <= minimo) selo = { classe: "selo-alerta", texto: "Estoque baixo" }
+  return { texto: `Saldo: ${saldo}`, selo }
+}
+
 const CODIGO_FORMA_PAGAMENTO = {
   "PIX": "PIX",
   "Cartão de Crédito": "CREDITO",
@@ -123,6 +170,20 @@ function VendasPage() {
     : caixasAbertos.length === 1 ? String(caixasAbertos[0].id) : ""
   const responsavelEfetivo = responsavelSelecionado || idLogado
 
+  // Recarrega saldo e garrafas abertas depois de cada venda gravada.
+  const [versaoEstoque, setVersaoEstoque] = useState(0)
+  // { [idProduto da garrafa]: ml aberto } para as doses; null = sem permissão ou consulta falhou.
+  const [mlAberto, setMlAberto] = useState(null)
+  const podeVerEstoque = temPermissao("estoque_ver")
+  const buscaRef = useRef(null)
+  const gradeRef = useRef(null)
+  const corpoLateralRef = useRef(null)
+  const rodapeLateralRef = useRef(null)
+  // Coluna direita presa no topo só quando cabe inteira na janela; senão rola com a página e o rodapé
+  // (total + Finalizar) fica grudado embaixo. Assim nada dela fica escondido nem precisa de rolagem própria.
+  const [lateralCabe, setLateralCabe] = useState(true)
+  const [lote, setLote] = useState({ chave: "", quantidade: PRODUTOS_POR_LOTE })
+
   // --- CONEXÃO COM O BACKEND: CARREGAR PRODUTOS ---
   useEffect(() => {
 
@@ -153,6 +214,56 @@ function VendasPage() {
 
     carregarProdutos()
 
+  }, [versaoEstoque])
+
+  // --- GARRAFAS ABERTAS (ml), para as doses disponíveis ---
+  useEffect(() => {
+    if (!podeVerEstoque) return undefined
+    let ativo = true
+
+    api.get("/unidadesBebidas/status/ABERTO", autenticacao())
+      .then((resposta) => {
+        if (!ativo) return
+        if (!Array.isArray(resposta.data)) {
+          setMlAberto(null)
+          return
+        }
+        const porProduto = {}
+        for (const garrafa of resposta.data) {
+          const id = garrafa.produto?.idProduto
+          if (id == null) continue
+          porProduto[id] = (porProduto[id] ?? 0) + Math.max(0, Number(garrafa.mlAtual ?? 0))
+        }
+        setMlAberto(porProduto)
+      })
+      .catch((erro) => {
+        console.error(erro)
+        if (ativo) setMlAberto(null)
+      })
+
+    return () => { ativo = false }
+  }, [podeVerEstoque, versaoEstoque])
+
+  // --- A COLUNA DIREITA CABE NA JANELA? ---
+  useEffect(() => {
+    const corpo = corpoLateralRef.current
+    const rodape = rodapeLateralRef.current
+    if (!corpo || !rodape || typeof ResizeObserver === "undefined") return undefined
+    const medir = () => {
+      const raiz = getComputedStyle(document.documentElement)
+      const header = parseFloat(raiz.getPropertyValue("--altura-header")) || 62
+      // corpo + rodapé + padding e espaço entre eles (2 × 16 + 14) + folga de 2 × 16 em volta
+      const altura = corpo.offsetHeight + rodape.offsetHeight + 46 + 32
+      setLateralCabe(altura <= window.innerHeight - header)
+    }
+    const observador = new ResizeObserver(medir)
+    observador.observe(corpo)
+    observador.observe(rodape)
+    window.addEventListener("resize", medir)
+    return () => {
+      observador.disconnect()
+      window.removeEventListener("resize", medir)
+    }
   }, [])
 
   // --- BUSCAR CLIENTES ---
@@ -257,23 +368,43 @@ function VendasPage() {
 
   // --- BUSCAR PRODUTOS ---
   // Por nome ou pelo código (idProduto; aceita "#12"). Código exato vem primeiro.
-  // A lista aparece com texto na busca ou com uma categoria escolhida.
+  // Sem busca nem categoria, o catálogo mostra todos os produtos (em lotes).
   const categorias = [...new Set(produtosBanco.map(categoriaDe).filter(Boolean))]
     .sort((a, b) => rotuloCategoria(a).localeCompare(rotuloCategoria(b), "pt-BR"))
   const termo = normalizar(textoBusca)
   const codigoBuscado = /^#?\d+$/.test(termo) ? Number(termo.replace("#", "")) : null
-  const buscaAtiva = termo !== "" || categoriaFiltro !== ""
-  const resultadosBusca = buscaAtiva
-    ? produtosBanco
-      .filter((p) => !categoriaFiltro || categoriaDe(p) === categoriaFiltro)
-      .filter((p) => !termo || p.idProduto === codigoBuscado || normalizar(p.nome).includes(termo))
-      .sort((a, b) => {
-        const exatoA = a.idProduto === codigoBuscado
-        const exatoB = b.idProduto === codigoBuscado
-        if (exatoA !== exatoB) return exatoA ? -1 : 1
-        return ORDENACOES[ordenacao].comparar(a, b)
-      })
-    : []
+  const resultadosBusca = produtosBanco
+    .filter((p) => !categoriaFiltro || categoriaDe(p) === categoriaFiltro)
+    .filter((p) => !termo || p.idProduto === codigoBuscado || normalizar(p.nome).includes(termo))
+    .sort((a, b) => {
+      const exatoA = a.idProduto === codigoBuscado
+      const exatoB = b.idProduto === codigoBuscado
+      if (exatoA !== exatoB) return exatoA ? -1 : 1
+      return ORDENACOES[ordenacao].comparar(a, b)
+    })
+  // O lote volta ao primeiro quando a busca, a categoria ou a ordem mudam.
+  const chaveLote = `${termo}|${categoriaFiltro}|${ordenacao}`
+  const quantidadeVisivel = lote.chave === chaveLote ? lote.quantidade : PRODUTOS_POR_LOTE
+  const produtosVisiveis = resultadosBusca.slice(0, quantidadeVisivel)
+  const produtosPorId = new Map(produtosBanco.map((p) => [p.idProduto, p]))
+  const quantidadeNoCarrinho = Object.fromEntries(carrinho.map((item) => [item.idProduto, item.quantidade]))
+
+  function mostrarMais() {
+    const primeiroNovo = produtosVisiveis.length
+    setLote({ chave: chaveLote, quantidade: quantidadeVisivel + PRODUTOS_POR_LOTE })
+    // Teclado: o foco vai para o primeiro cartão novo.
+    requestAnimationFrame(() => gradeRef.current?.querySelectorAll(".pdv-card")[primeiroNovo]?.focus())
+  }
+
+  // Enter na busca: com um único resultado, adiciona e limpa a busca para o próximo item.
+  function teclaNaBusca(event) {
+    if (event.key !== "Enter") return
+    event.preventDefault()
+    if (resultadosBusca.length === 1) {
+      adicionarAoCarrinho(resultadosBusca[0])
+      setTextoBusca("")
+    }
+  }
 
   // --- ADICIONAR AO CARRINHO ---
   function adicionarAoCarrinho(produto) {
@@ -522,6 +653,8 @@ function VendasPage() {
       setPagamentosDivididos([])
 
       setVersaoPromocoes((v) => v + 1)
+      setVersaoEstoque((v) => v + 1)
+      buscaRef.current?.focus()
       setUltimaVenda(vendaGravada.idEvento ? { id: vendaGravada.idEvento, total: totalCobrado } : null)
 
       setMensagem(
@@ -638,119 +771,131 @@ function VendasPage() {
       )}
 
       <div className="pdv-grid">
-        <section className="produtos-venda-section">
-          <div className="busca-produtos">
-            <div className="produtos-venda-heading">
-              <h2>Produtos</h2>
-              <ShoppingCart size={20} aria-hidden="true" />
-            </div>
-            <div className="top-bar">
-              <input
-                type="search"
-                className="buscar-input"
-                value={textoBusca}
-                onChange={(event) => setTextoBusca(event.target.value)}
-                placeholder="Buscar por nome ou código (ex.: 12)..."
-                aria-label="Buscar produto por nome ou código"
-              />
-            </div>
+        <section className="produtos-venda-section pdv-catalogo" aria-labelledby="pdv-produtos-titulo">
+          <h2 id="pdv-produtos-titulo" className="somente-leitor">Produtos</h2>
+          <input
+            ref={buscaRef}
+            type="search"
+            className="pdv-busca-input"
+            value={textoBusca}
+            onChange={(event) => setTextoBusca(event.target.value)}
+            onKeyDown={teclaNaBusca}
+            placeholder="Buscar por nome ou código (ex.: 12)..."
+            aria-label="Buscar produto por nome ou código"
+            aria-describedby="pdv-busca-dica"
+            autoFocus
+          />
 
-            <div className="busca-filtros">
-              <label>
-                <span>Categoria</span>
-                <select value={categoriaFiltro} onChange={(event) => setCategoriaFiltro(event.target.value)}>
-                  <option value="">Todas as categorias</option>
-                  {categorias.map((categoria) => (
-                    <option key={categoria} value={categoria}>{rotuloCategoria(categoria)}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                <span>Ordenar por</span>
-                <select value={ordenacao} onChange={(event) => setOrdenacao(event.target.value)}>
-                  {Object.entries(ORDENACOES).map(([codigo, { rotulo }]) => (
-                    <option key={codigo} value={codigo}>{rotulo}</option>
-                  ))}
-                </select>
-              </label>
-              {buscaAtiva && (
-                <span className="busca-contagem" role="status">
-                  {resultadosBusca.length} {resultadosBusca.length === 1 ? "produto" : "produtos"}
-                </span>
-              )}
+          <div className="pdv-filtros">
+            <div className="pdv-chips" role="group" aria-label="Filtrar por categoria">
+              <button
+                type="button"
+                className="pdv-chip"
+                aria-pressed={categoriaFiltro === ""}
+                onClick={() => setCategoriaFiltro("")}
+              >
+                Todos
+              </button>
+              {categorias.map((categoria) => (
+                <button
+                  key={categoria}
+                  type="button"
+                  className="pdv-chip"
+                  aria-pressed={categoriaFiltro === categoria}
+                  onClick={() => setCategoriaFiltro(categoriaFiltro === categoria ? "" : categoria)}
+                >
+                  {rotuloCategoria(categoria)}
+                </button>
+              ))}
             </div>
-
-            {buscaAtiva && resultadosBusca.length === 0 && (
-              <p className="busca-vazia">Nenhum produto encontrado.</p>
-            )}
-
-            {resultadosBusca.length > 0 && (
-              <table className="tabela-busca">
-                <thead>
-                  <tr>
-                    <th>Cód.</th>
-                    <th>Produto</th>
-                    <th>Estoque</th>
-                    <th>Preço</th>
-                    <th>Ação</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {resultadosBusca.map(produto => (
-                    <tr key={produto.idProduto}>
-                      <td className="busca-codigo">{produto.idProduto}</td>
-                      <td>
-                        {produto.imagem ? (
-                          <span className="busca-produto-nome">
-                            <MiniaturaProduto key={produto.imagem} url={produto.imagem} tamanho={24} />
-                            {produto.nome}
-                          </span>
-                        ) : (
-                          produto.nome
-                        )}
-                      </td>
-                      <td>{produto.qtdUnidade}</td>
-                      <td>
-                        <PrecoComPromocao preco={produto.preco} promocao={promocaoDe(produto.idProduto)} />
-                      </td>
-                      <td>
-                        <button
-                          className="btn-adicionar-carrinho"
-                          onClick={() => adicionarAoCarrinho(produto)}
-                        >
-                          + Add
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+            <label className="pdv-ordenar">
+              <span>Ordenar</span>
+              <select value={ordenacao} onChange={(event) => setOrdenacao(event.target.value)}>
+                {Object.entries(ORDENACOES).map(([codigo, { rotulo }]) => (
+                  <option key={codigo} value={codigo}>{rotulo}</option>
+                ))}
+              </select>
+            </label>
           </div>
 
-          <div className="carrinho-items">
-            {carrinho.length === 0 ? (
-              <section className="carrinho-vazio" role="status">
-                <div className="carrinho-vazio-icone">
-                  <ShoppingCart size={27} aria-hidden="true" />
-                </div>
-                <h3>Nenhum produto adicionado</h3>
-                <p>Busque um produto para iniciar a venda.</p>
-              </section>
-            ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Produto</th>
-                    <th>Qtd</th>
-                    <th>Subtotal</th>
-                    <th>Ações</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {carrinho.map(item => (
-                    <tr key={item.idProduto} className={itensBloqueados[item.idProduto] ? "item-bloqueado" : undefined}>
-                      <td>
+          <p id="pdv-busca-dica" className="pdv-contagem" role="status">
+            {resultadosBusca.length} {resultadosBusca.length === 1 ? "produto" : "produtos"}
+            {resultadosBusca.length === 1 && termo ? " · Enter adiciona ao carrinho" : ""}
+          </p>
+
+          {resultadosBusca.length === 0 ? (
+            <p className="busca-vazia">Nenhum produto encontrado.</p>
+          ) : (
+            <ul className="pdv-grade" ref={gradeRef}>
+              {produtosVisiveis.map((produto) => {
+                const estoque = estoqueDoCartao(produto, dosesDisponiveis(produto, produtosPorId, mlAberto))
+                const noCarrinho = quantidadeNoCarrinho[produto.idProduto]
+                return (
+                  <li key={produto.idProduto}>
+                    <button
+                      type="button"
+                      className="pdv-card"
+                      onClick={() => adicionarAoCarrinho(produto)}
+                      title={`Adicionar ${produto.nome} (cód. ${produto.idProduto})`}
+                    >
+                      <span className="pdv-card-topo">
+                        <ImagemProduto produto={produto} />
+                        {estoque?.selo && (
+                          <span className={`selo ${estoque.selo.classe}`}>{estoque.selo.texto}</span>
+                        )}
+                      </span>
+                      <span className="pdv-card-nome">{produto.nome}</span>
+                      <span className="pdv-card-preco">
+                        <PrecoComPromocao preco={produto.preco} promocao={promocaoDe(produto.idProduto)} />
+                      </span>
+                      <span className="pdv-card-rodape">
+                        <span>{estoque?.texto ?? rotuloCategoria(categoriaDe(produto))}</span>
+                        {noCarrinho > 0 && (
+                          <span className="selo selo-marca">{noCarrinho} no carrinho</span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+
+          {produtosVisiveis.length < resultadosBusca.length && (
+            <button type="button" className="btn-secundario pdv-mostrar-mais" onClick={mostrarMais}>
+              Mostrar mais ({resultadosBusca.length - produtosVisiveis.length} restantes)
+            </button>
+          )}
+        </section>
+
+        <aside
+          className={`resumo-financeiro${lateralCabe ? " resumo-financeiro-fixo" : ""}`}
+          aria-label="Carrinho e pagamento"
+        >
+          <div className="pdv-lateral-corpo" ref={corpoLateralRef}>
+            <div className="pdv-carrinho">
+              <h2 className="pdv-carrinho-titulo">
+                <ShoppingCart size={18} aria-hidden="true" />
+                Carrinho
+                <span className="pdv-carrinho-contagem">
+                  {carrinho.length} {carrinho.length === 1 ? "item" : "itens"}
+                </span>
+              </h2>
+
+              {carrinho.length === 0 ? (
+                <p className="pdv-carrinho-vazio">Carrinho vazio. Clique em um produto ou busque e tecle Enter.</p>
+              ) : (
+                <ul
+                  className={`pdv-carrinho-lista${carrinho.length > LINHAS_CARRINHO_VISIVEIS ? " pdv-carrinho-lista-limitada" : ""}`}
+                  aria-label="Itens do carrinho"
+                  tabIndex={carrinho.length > LINHAS_CARRINHO_VISIVEIS ? 0 : undefined}
+                >
+                  {carrinho.map((item) => (
+                    <li
+                      key={item.idProduto}
+                      className={`pdv-carrinho-linha${itensBloqueados[item.idProduto] ? " item-bloqueado" : ""}`}
+                    >
+                      <span className="pdv-carrinho-nome">
                         {item.nome}
                         {promocaoDe(item.idProduto) && (
                           <small className="pdv-promo-nome">Promoção: {promocaoDe(item.idProduto).promocao}</small>
@@ -758,262 +903,275 @@ function VendasPage() {
                         {itensBloqueados[item.idProduto] && (
                           <small className="aviso-item-bloqueado" role="alert">{itensBloqueados[item.idProduto]}</small>
                         )}
-                      </td>
-                      <td className="qtd-controls">
-                        <button onClick={() => alterarQuantidade(item.idProduto, -1)}>−</button>
-                        <span>{item.quantidade}</span>
-                        <button onClick={() => alterarQuantidade(item.idProduto, 1)}>+</button>
-                      </td>
-                      <td>
+                      </span>
+                      <span className="pdv-qtd" role="group" aria-label={`Quantidade de ${item.nome}`}>
+                        <button
+                          type="button"
+                          className="btn-icone pdv-qtd-botao"
+                          aria-label={`Diminuir ${item.nome}`}
+                          onClick={() => alterarQuantidade(item.idProduto, -1)}
+                        >
+                          <Minus size={14} aria-hidden="true" />
+                        </button>
+                        <span className="pdv-qtd-valor">{item.quantidade}</span>
+                        <button
+                          type="button"
+                          className="btn-icone pdv-qtd-botao"
+                          aria-label={`Aumentar ${item.nome}`}
+                          onClick={() => alterarQuantidade(item.idProduto, 1)}
+                        >
+                          <Plus size={14} aria-hidden="true" />
+                        </button>
+                      </span>
+                      <span className="pdv-carrinho-subtotal">
                         <PrecoComPromocao
                           preco={Number(item.preco) * item.quantidade}
                           promocao={promocaoDe(item.idProduto)}
                           quantidade={item.quantidade}
                         />
-                      </td>
-                      <td>
-                        <button className="btn-remover" onClick={() => removerDoCarrinho(item.idProduto)}>🗑</button>
-                      </td>
-                    </tr>
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-icone btn-icone-perigo pdv-qtd-botao"
+                        aria-label={`Remover ${item.nome}`}
+                        onClick={() => removerDoCarrinho(item.idProduto)}
+                      >
+                        <Trash2 size={15} aria-hidden="true" />
+                      </button>
+                    </li>
                   ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-
-          <div className="itens-carrinho-footer">
-            <span>Itens no carrinho</span>
-            <strong>{carrinho.length}</strong>
-          </div>
-        </section>
-
-        <aside className="resumo-financeiro">
-          <div className="resumo-conteudo">
-            <h2>Resumo da venda</h2>
-            <div className="financeiro-linha">
-              <span>Subtotal</span>
-              <strong>R$ {totalCarrinho.toFixed(2)}</strong>
-            </div>
-            {economiaPromocoes > 0 && (
-              <div className="financeiro-linha pdv-economia">
-                <span>Promoções (já no subtotal)</span>
-                <span>− R$ {economiaPromocoes.toFixed(2)}</span>
-              </div>
-            )}
-
-            {podeDarDesconto && (
-              <div className="bloco-desconto">
-                <div className="campo-desconto">
-                  <label htmlFor="valor-desconto">Desconto</label>
-                  <div className="desconto-controles">
-                    <div className="desconto-tipo" role="group" aria-label="Tipo de desconto">
-                      <button
-                        type="button"
-                        className={descontoTipo === "VALOR" ? "ativo" : ""}
-                        aria-pressed={descontoTipo === "VALOR"}
-                        onClick={() => setDescontoTipo("VALOR")}
-                      >
-                        R$
-                      </button>
-                      <button
-                        type="button"
-                        className={descontoTipo === "PERCENTUAL" ? "ativo" : ""}
-                        aria-pressed={descontoTipo === "PERCENTUAL"}
-                        onClick={() => setDescontoTipo("PERCENTUAL")}
-                      >
-                        %
-                      </button>
-                    </div>
-                    <input
-                      id="valor-desconto"
-                      type="number"
-                      min="0"
-                      max={descontoTipo === "PERCENTUAL" ? 100 : undefined}
-                      step="0.01"
-                      value={desconto}
-                      onChange={(event) => setDesconto(event.target.value)}
-                      placeholder={descontoTipo === "PERCENTUAL" ? "0" : "0,00"}
-                      aria-invalid={Boolean(erroDesconto)}
-                      aria-describedby={erroDesconto ? "erro-desconto" : undefined}
-                    />
-                  </div>
-                </div>
-                {erroDesconto ? (
-                  <p id="erro-desconto" className="erro-desconto" role="alert">{erroDesconto}</p>
-                ) : descontoTipo === "PERCENTUAL" && descontoAplicado > 0 && (
-                  <p className="desconto-equivalente">− R$ {descontoAplicado.toFixed(2)}</p>
-                )}
-              </div>
-            )}
-
-            <div className="pagamento-form">
-              {!divisaoAtiva ? (
-                <>
-                  <label htmlFor="forma-pagamento">Forma de pagamento</label>
-                  <select
-                    id="forma-pagamento"
-                    value={formaPagamento}
-                    onChange={(e) => setFormaPagamento(e.target.value)}
-                    className="select-pagamento"
-                  >
-                    <option value="PIX">PIX</option>
-                    <option value="Cartão de Crédito">Cartão de Crédito</option>
-                    <option value="Cartão de Débito">Cartão de Débito</option>
-                    <option value="Dinheiro">Dinheiro</option>
-                    <option value="Fiado">Fiado (Registrar pendência)</option>
-                  </select>
-
-                  {formaPagamento === "Dinheiro" && (
-                    <>
-                      <label htmlFor="valor-recebido">Valor recebido</label>
-                      <input
-                        id="valor-recebido"
-                        className="input-recebido"
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={valorRecebido}
-                        onChange={(event) => setValorRecebido(event.target.value)}
-                        placeholder="0,00"
-                      />
-                      <div className="financeiro-linha troco-display">
-                        <span>Troco</span>
-                        <strong>R$ {troco.toFixed(2)}</strong>
-                      </div>
-                    </>
-                  )}
-
-                  {formaPagamento === "Fiado" && (
-                    <>
-                      <label className="cliente-fiado-label" htmlFor="cliente-fiado">
-                        <User size={16} aria-hidden="true" />
-                        Cliente
-                      </label>
-                      <select
-                        id="cliente-fiado"
-                        className="select-pagamento"
-                        value={clienteSelecionado}
-                        onChange={(e) => setClienteSelecionado(e.target.value)}
-                      >
-                        <option value="">Selecione</option>
-                        {clientes.map((cliente) => (
-                          <option key={cliente.idCliente} value={cliente.idCliente}>
-                            {cliente.nome}
-                          </option>
-                        ))}
-                      </select>
-                    </>
-                  )}
-
-                  <button
-                    type="button"
-                    className="btn-dividir-pagamento"
-                    onClick={iniciarDivisaoPagamento}
-                  >
-                    <Plus size={16} aria-hidden="true" />
-                    Dividir pagamento
-                  </button>
-                </>
-              ) : (
-                <div className="pagamentos-divididos">
-                  <div className="pagamentos-divididos-cabecalho">
-                    <span>Formas de pagamento</span>
-                    <button
-                      type="button"
-                      className="btn-pagamento-unico"
-                      onClick={() => setDivisaoAtiva(false)}
-                    >
-                      Pagamento único
-                    </button>
-                  </div>
-
-                  {pagamentosDivididos.map((pagamento, index) => (
-                    <div className="pagamento-dividido-linha" key={pagamento.id}>
-                      <label className="pagamento-dividido-forma">
-                        <span>Forma {index + 1}</span>
-                        <select
-                          className="select-pagamento"
-                          value={pagamento.formaPagamento}
-                          onChange={(event) =>
-                            atualizarPagamentoDividido(
-                              pagamento.id,
-                              "formaPagamento",
-                              event.target.value
-                            )
-                          }
-                        >
-                          <option value="PIX">PIX</option>
-                          <option value="Cartão de Crédito">Crédito</option>
-                          <option value="Cartão de Débito">Débito</option>
-                          <option value="Dinheiro">Dinheiro</option>
-                        </select>
-                      </label>
-
-                      <label className="pagamento-dividido-valor">
-                        <span>Valor</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={pagamento.valor}
-                          onChange={(event) =>
-                            atualizarPagamentoDividido(
-                              pagamento.id,
-                              "valor",
-                              event.target.value
-                            )
-                          }
-                          placeholder="0,00"
-                        />
-                      </label>
-
-                      <button
-                        type="button"
-                        className="btn-remover-pagamento"
-                        aria-label={`Remover forma ${index + 1}`}
-                        disabled={pagamentosDivididos.length === 1}
-                        onClick={() =>
-                          setPagamentosDivididos((pagamentos) =>
-                            pagamentos.filter((item) => item.id !== pagamento.id)
-                          )
-                        }
-                      >
-                        <Trash2 size={16} aria-hidden="true" />
-                      </button>
-                    </div>
-                  ))}
-
-                  <button
-                    type="button"
-                    className="btn-adicionar-pagamento"
-                    onClick={adicionarPagamentoDividido}
-                    disabled={pagamentosDivididos.length >= 2}
-                  >
-                    <Plus size={16} aria-hidden="true" />
-                    Adicionar forma
-                  </button>
-
-                  <div className="financeiro-linha divisao-restante">
-                    <span>{restantePagamentoDividido > 0 ? "Falta" : "Excedente"}</span>
-                    <strong>
-                      R$ {Math.abs(restantePagamentoDividido).toFixed(2)}
-                    </strong>
-                  </div>
-                </div>
+                </ul>
               )}
             </div>
 
+            <div className="resumo-conteudo">
+              <h3 className="pdv-lateral-titulo">Resumo</h3>
+              <div className="financeiro-linha">
+                <span>Subtotal</span>
+                <strong>R$ {totalCarrinho.toFixed(2)}</strong>
+              </div>
+              {economiaPromocoes > 0 && (
+                <div className="financeiro-linha pdv-economia">
+                  <span>Promoções (já no subtotal)</span>
+                  <span>− R$ {economiaPromocoes.toFixed(2)}</span>
+                </div>
+              )}
+
+              {podeDarDesconto && (
+                <div className="bloco-desconto">
+                  <div className="campo-desconto">
+                    <label htmlFor="valor-desconto">Desconto</label>
+                    <div className="desconto-controles">
+                      <div className="desconto-tipo" role="group" aria-label="Tipo de desconto">
+                        <button
+                          type="button"
+                          className={descontoTipo === "VALOR" ? "ativo" : ""}
+                          aria-pressed={descontoTipo === "VALOR"}
+                          onClick={() => setDescontoTipo("VALOR")}
+                        >
+                          R$
+                        </button>
+                        <button
+                          type="button"
+                          className={descontoTipo === "PERCENTUAL" ? "ativo" : ""}
+                          aria-pressed={descontoTipo === "PERCENTUAL"}
+                          onClick={() => setDescontoTipo("PERCENTUAL")}
+                        >
+                          %
+                        </button>
+                      </div>
+                      <input
+                        id="valor-desconto"
+                        type="number"
+                        min="0"
+                        max={descontoTipo === "PERCENTUAL" ? 100 : undefined}
+                        step="0.01"
+                        value={desconto}
+                        onChange={(event) => setDesconto(event.target.value)}
+                        placeholder={descontoTipo === "PERCENTUAL" ? "0" : "0,00"}
+                        aria-invalid={Boolean(erroDesconto)}
+                        aria-describedby={erroDesconto ? "erro-desconto" : undefined}
+                      />
+                    </div>
+                  </div>
+                  {erroDesconto ? (
+                    <p id="erro-desconto" className="erro-desconto" role="alert">{erroDesconto}</p>
+                  ) : descontoTipo === "PERCENTUAL" && descontoAplicado > 0 && (
+                    <p className="desconto-equivalente">− R$ {descontoAplicado.toFixed(2)}</p>
+                  )}
+                </div>
+              )}
+
+              <div className="pagamento-form">
+                {!divisaoAtiva ? (
+                  <>
+                    <label htmlFor="forma-pagamento">Forma de pagamento</label>
+                    <select
+                      id="forma-pagamento"
+                      value={formaPagamento}
+                      onChange={(e) => setFormaPagamento(e.target.value)}
+                      className="select-pagamento"
+                    >
+                      <option value="PIX">PIX</option>
+                      <option value="Cartão de Crédito">Cartão de Crédito</option>
+                      <option value="Cartão de Débito">Cartão de Débito</option>
+                      <option value="Dinheiro">Dinheiro</option>
+                      <option value="Fiado">Fiado (Registrar pendência)</option>
+                    </select>
+
+                    {formaPagamento === "Dinheiro" && (
+                      <>
+                        <label htmlFor="valor-recebido">Valor recebido</label>
+                        <input
+                          id="valor-recebido"
+                          className="input-recebido"
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={valorRecebido}
+                          onChange={(event) => setValorRecebido(event.target.value)}
+                          placeholder="0,00"
+                        />
+                        <div className="financeiro-linha troco-display">
+                          <span>Troco</span>
+                          <strong>R$ {troco.toFixed(2)}</strong>
+                        </div>
+                      </>
+                    )}
+
+                    {formaPagamento === "Fiado" && (
+                      <>
+                        <label className="cliente-fiado-label" htmlFor="cliente-fiado">
+                          <User size={16} aria-hidden="true" />
+                          Cliente
+                        </label>
+                        <select
+                          id="cliente-fiado"
+                          className="select-pagamento"
+                          value={clienteSelecionado}
+                          onChange={(e) => setClienteSelecionado(e.target.value)}
+                        >
+                          <option value="">Selecione</option>
+                          {clientes.map((cliente) => (
+                            <option key={cliente.idCliente} value={cliente.idCliente}>
+                              {cliente.nome}
+                            </option>
+                          ))}
+                        </select>
+                      </>
+                    )}
+
+                    <button
+                      type="button"
+                      className="btn-dividir-pagamento"
+                      onClick={iniciarDivisaoPagamento}
+                    >
+                      <Plus size={16} aria-hidden="true" />
+                      Dividir pagamento
+                    </button>
+                  </>
+                ) : (
+                  <div className="pagamentos-divididos">
+                    <div className="pagamentos-divididos-cabecalho">
+                      <span>Formas de pagamento</span>
+                      <button
+                        type="button"
+                        className="btn-pagamento-unico"
+                        onClick={() => setDivisaoAtiva(false)}
+                      >
+                        Pagamento único
+                      </button>
+                    </div>
+
+                    {pagamentosDivididos.map((pagamento, index) => (
+                      <div className="pagamento-dividido-linha" key={pagamento.id}>
+                        <label className="pagamento-dividido-forma">
+                          <span>Forma {index + 1}</span>
+                          <select
+                            className="select-pagamento"
+                            value={pagamento.formaPagamento}
+                            onChange={(event) =>
+                              atualizarPagamentoDividido(
+                                pagamento.id,
+                                "formaPagamento",
+                                event.target.value
+                              )
+                            }
+                          >
+                            <option value="PIX">PIX</option>
+                            <option value="Cartão de Crédito">Crédito</option>
+                            <option value="Cartão de Débito">Débito</option>
+                            <option value="Dinheiro">Dinheiro</option>
+                          </select>
+                        </label>
+
+                        <label className="pagamento-dividido-valor">
+                          <span>Valor</span>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={pagamento.valor}
+                            onChange={(event) =>
+                              atualizarPagamentoDividido(
+                                pagamento.id,
+                                "valor",
+                                event.target.value
+                              )
+                            }
+                            placeholder="0,00"
+                          />
+                        </label>
+
+                        <button
+                          type="button"
+                          className="btn-remover-pagamento"
+                          aria-label={`Remover forma ${index + 1}`}
+                          disabled={pagamentosDivididos.length === 1}
+                          onClick={() =>
+                            setPagamentosDivididos((pagamentos) =>
+                              pagamentos.filter((item) => item.id !== pagamento.id)
+                            )
+                          }
+                        >
+                          <Trash2 size={16} aria-hidden="true" />
+                        </button>
+                      </div>
+                    ))}
+
+                    <button
+                      type="button"
+                      className="btn-adicionar-pagamento"
+                      onClick={adicionarPagamentoDividido}
+                      disabled={pagamentosDivididos.length >= 2}
+                    >
+                      <Plus size={16} aria-hidden="true" />
+                      Adicionar forma
+                    </button>
+
+                    <div className="financeiro-linha divisao-restante">
+                      <span>{restantePagamentoDividido > 0 ? "Falta" : "Excedente"}</span>
+                      <strong>
+                        R$ {Math.abs(restantePagamentoDividido).toFixed(2)}
+                      </strong>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+            </div>
+
           </div>
 
-          {/* Rodapé fixo do painel: total e Finalizar sempre visíveis */}
-          <div className="resumo-rodape">
+          {/* Rodapé: total e Finalizar sempre visíveis (sticky na borda de baixo da janela) */}
+          <div className="resumo-rodape" ref={rodapeLateralRef}>
             <div className="financeiro-linha total-final">
               <span>Total</span>
               <strong>{erroDesconto ? "—" : `R$ ${totalComDesconto.toFixed(2)}`}</strong>
             </div>
-            <button className="btn-finalizar" onClick={finalizarVenda} disabled={!caixaEfetivo || Boolean(erroDesconto)}>
+            <button type="button" className="btn-finalizar" onClick={finalizarVenda} disabled={!caixaEfetivo || Boolean(erroDesconto)}>
               <img src={iconMoney} alt="" />
-              Finalizar Venda
+              Finalizar venda
             </button>
             {erroVenda && erroVenda.carrinho === carrinho && (
               <p className="aviso aviso-perigo pdv-erro-venda" role="alert">{erroVenda.texto}</p>
@@ -1033,6 +1191,17 @@ function VendasPage() {
       )}
     </div>
   );
+}
+
+// Imagem do produto no cartão; sem imagem, o ícone da categoria.
+function ImagemProduto({ produto }) {
+  if (produto.imagem) return <MiniaturaProduto key={produto.imagem} url={produto.imagem} tamanho={44} />
+  const Icone = ICONE_CATEGORIA[categoriaDe(produto)] ?? Package
+  return (
+    <span className="pdv-card-icone" aria-hidden="true">
+      <Icone size={22} />
+    </span>
+  )
 }
 
 // Preço cheio riscado + promocional (só exibição). Com quantidade, mostra os totais da linha.

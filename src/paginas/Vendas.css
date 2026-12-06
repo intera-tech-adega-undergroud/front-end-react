@@ -1,6 +1,7 @@
-/* Uma rolagem só: a da página. Nenhum contêiner do PDV rola por dentro: lista de resultados, carrinho e
-   painel de pagamento têm altura natural. O painel acompanha a rolagem (sticky no topo) e o rodapé dele
-   (total + Finalizar) gruda na borda de baixo da janela, então o botão fica sempre alcançável. */
+/* PDV: catálogo em cartões à esquerda, carrinho + pagamento à direita.
+   Uma rolagem só, a da página. Exceções: nenhuma no catálogo (lotes com "Mostrar mais"); o carrinho só rola
+   por dentro acima de 8 linhas. A coluna direita fica presa no topo quando cabe na janela (.resumo-financeiro-fixo,
+   medido no JSX); quando não cabe, acompanha a página com o rodapé (total + Finalizar) grudado embaixo. */
 .vendas-container {
   background: var(--cor-fundo);
   color: var(--cor-texto);
@@ -54,8 +55,8 @@
 /* Cria o layout lado a lado para o PDV */
 .pdv-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(280px, 0.9fr);
-  gap: 15px;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 410px);
+  gap: var(--espaco-4);
   align-items: start;
 }
 
@@ -71,30 +72,53 @@
   min-width: 0;
   background: var(--cor-superficie-2);
   padding: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.035);
-  border-radius: 12px;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
 
-/* Painel de pagamento: sem altura máxima nem rolagem interna. Se ficar mais alto que a janela (ex.: muitas
-   formas divididas), o rodapé continua visível pelo sticky abaixo e o resto aparece rolando a página. */
+/* Coluna direita. Padrão (não cabe na janela): ocupa a altura da linha do grid, então o rodapé sticky fica
+   visível enquanto a página rola, até o fim do catálogo. */
 .resumo-financeiro {
+  align-self: stretch;
+}
+
+/* Cabe na janela: a coluna inteira fica presa abaixo do header. */
+.resumo-financeiro-fixo {
   position: sticky;
   top: calc(var(--altura-header) + var(--espaco-4));
   align-self: start;
 }
 
+.pdv-lateral-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-4);
+}
+
 .resumo-conteudo {
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: var(--espaco-3);
+  padding-top: var(--espaco-3);
+  border-top: 1px solid var(--cor-borda);
+}
+
+.pdv-lateral-titulo {
+  margin: 0;
+  color: var(--cor-texto-suave);
+  font-size: var(--fonte-pequena);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .resumo-rodape {
   position: sticky;
   bottom: 0;
+  margin-top: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -107,137 +131,7 @@
   border-bottom: 0;
 }
 
-.produtos-venda-section h2,
-.resumo-financeiro h2 {
-  margin: 0;
-  color: var(--cor-texto);
-  font-size: 17px;
-  font-weight: 650;
-}
-
-.resumo-financeiro h2 {
-  padding-bottom: 4px;
-}
-
-.busca-produtos,
-.carrinho-items {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-}
-
-.busca-produtos {
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--cor-borda);
-}
-
-.produtos-venda-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: var(--cor-texto-suave);
-}
-
-.produtos-venda-heading h2 {
-  font-size: 18px;
-}
-
-.busca-produtos .top-bar {
-  width: 100%;
-}
-
-.busca-produtos .buscar-input {
-  width: 100%;
-  min-height: 48px;
-  padding: 8px 14px 8px 42px;
-  border: 1px solid var(--cor-borda);
-  border-radius: 10px;
-  background-color: var(--cor-superficie);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23c5cbd3' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: 14px center;
-  color: var(--cor-texto);
-}
-
-.busca-produtos .buscar-input::placeholder {
-  color: var(--cor-texto-suave);
-}
-
-.busca-filtros {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px 12px;
-}
-
-.busca-filtros label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  color: var(--cor-texto-suave);
-  font-size: 12px;
-}
-
-.busca-filtros select {
-  min-width: 170px;
-  padding: 8px 10px;
-  border: 1px solid var(--cor-borda);
-  border-radius: 8px;
-  outline: none;
-  background: #303740;
-  color: var(--cor-texto);
-  font: inherit;
-  font-size: 13px;
-  color-scheme: dark;
-}
-
-.busca-filtros select:focus {
-  border-color: var(--cor-marca);
-}
-
-.busca-contagem {
-  margin-left: auto;
-  color: var(--cor-texto-suave);
-  font-size: 13px;
-}
-
-.busca-vazia {
-  margin: 0;
-  color: var(--cor-texto-suave);
-  font-size: 14px;
-}
-
-.tabela-busca .busca-codigo {
-  color: var(--cor-texto-suave);
-  font-variant-numeric: tabular-nums;
-}
-
-.carrinho-items table,
-.tabela-busca {
-  min-width: 0;
-}
-
-.carrinho-items {
-  overflow-x: auto;
-}
-
-.itens-carrinho-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: auto;
-  padding-top: 14px;
-  border-top: 1px solid var(--cor-borda);
-  color: var(--cor-texto-suave);
-  font-size: 14px;
-}
-
-.itens-carrinho-footer strong {
-  color: var(--cor-texto);
-  font-variant-numeric: tabular-nums;
-}
-
+/* Legado: regras globais de tabela que outras telas ainda herdam deste arquivo. O PDV não usa tabela. */
 table {
   width: 100%;
   border-collapse: collapse;
@@ -257,103 +151,6 @@ td {
   padding: 12px;
   border-bottom: 1px solid var(--cor-borda);
   font-size: 14px;
-}
-
-.btn-adicionar-carrinho {
-  background: var(--cor-marca);
-  color: var(--cor-texto-sobre-marca);
-  padding: 6px 12px;
-  border: none;
-  border-radius: var(--raio-campo);
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.btn-adicionar-carrinho:hover {
-  background: var(--cor-marca-hover);
-}
-
-.carrinho-vazio {
-  min-height: 220px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 28px 16px;
-  text-align: center;
-  background: radial-gradient(ellipse at center, rgba(31, 42, 40, 0.34), transparent 72%);
-}
-
-.carrinho-vazio-icone {
-  width: 54px;
-  height: 54px;
-  display: grid;
-  place-items: center;
-  border-radius: 50%;
-  background: rgba(72, 205, 143, 0.16);
-  color: var(--cor-marca);
-}
-
-.carrinho-vazio h3 {
-  margin: 0;
-  color: var(--cor-texto);
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.carrinho-vazio p {
-  max-width: 520px;
-  margin: 0;
-  color: var(--cor-texto-suave);
-  font-size: 14px;
-  line-height: 1.5;
-}
-
-/* Controles de aumentar e diminuir quantidade */
-.qtd-controls {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.qtd-controls button {
-  background: #2a2d33;
-  color: var(--cor-texto);
-  border: none;
-  padding: 4px 10px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-weight: bold;
-}
-
-.qtd-controls button:hover {
-  background: #3a3e45;
-}
-
-.btn-remover {
-  background: transparent;
-  color: var(--cor-perigo);
-  border: 1px solid rgba(248, 113, 113, 0.5);
-  padding: 6px 10px;
-  border-radius: var(--raio-campo);
-  cursor: pointer;
-}
-
-.btn-remover:hover {
-  background: var(--cor-perigo-fundo);
-}
-
-/* Área de finalização (Checkout) */
-.checkout-section {
-  margin-top: 10px;
-  background: var(--cor-superficie-2);
-  padding: 20px;
-  border-radius: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
 }
 
 .financeiro-linha {
@@ -710,8 +507,7 @@ td {
   background: var(--cor-marca-hover);
 }
 
-.btn-finalizar:focus-visible,
-.btn-adicionar-carrinho:focus-visible {
+.btn-finalizar:focus-visible {
   outline: 2px solid var(--cor-marca);
   outline-offset: 2px;
 }
@@ -734,9 +530,9 @@ td {
   font-weight: bold;
 }
 
-/* Coluna única: o painel vem abaixo do carrinho, sem sticky no topo; o rodapé continua grudado embaixo. */
+/* Coluna única: o painel vem abaixo do catálogo, sem sticky no topo; o rodapé continua grudado embaixo. */
 @media (max-width: 900px) {
-  .resumo-financeiro {
+  .resumo-financeiro-fixo {
     position: static;
   }
 }
@@ -837,16 +633,9 @@ td {
   cursor: not-allowed;
 }
 
-/* D-O: miniatura na busca (só quando o produto tem imagem) */
-.busca-produto-nome {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
 /* D-N: item recusado pelo back na finalização (produto ou componente de combo excluído) */
-.item-bloqueado td {
-  background: rgba(248, 113, 113, 0.08);
+.pdv-carrinho-linha.item-bloqueado {
+  background: var(--cor-perigo-fundo);
 }
 
 .aviso-item-bloqueado {
@@ -895,4 +684,314 @@ td {
   font-size: 0.85em;
   text-decoration: underline;
   cursor: pointer;
+}
+
+/* ---------- Catálogo (coluna esquerda) ---------- */
+.pdv-busca-input {
+  width: 100%;
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 8px 14px 8px 42px;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-campo);
+  outline: none;
+  background-color: var(--cor-superficie);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23a6adb7' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 14px center;
+  color: var(--cor-texto);
+  font: inherit;
+  font-size: 15px;
+}
+
+.pdv-busca-input::placeholder {
+  color: var(--cor-texto-suave);
+}
+
+.pdv-busca-input:focus {
+  border-color: var(--cor-marca);
+}
+
+.pdv-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-2) var(--espaco-3);
+}
+
+.pdv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-2);
+}
+
+.pdv-chip {
+  margin: 0;
+  padding: 6px 14px;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-pilula);
+  background: transparent;
+  color: var(--cor-texto-suave);
+  font: inherit;
+  font-size: var(--fonte-pequena);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pdv-chip:hover {
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+}
+
+.pdv-chip[aria-pressed="true"] {
+  border-color: var(--cor-marca);
+  background: var(--cor-marca-fundo);
+  color: var(--cor-marca);
+}
+
+.pdv-ordenar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espaco-2);
+  color: var(--cor-texto-suave);
+  font-size: var(--fonte-pequena);
+}
+
+.pdv-ordenar select {
+  padding: 6px 10px;
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-campo);
+  outline: none;
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  font: inherit;
+  font-size: var(--fonte-pequena);
+}
+
+.pdv-ordenar select:focus {
+  border-color: var(--cor-marca);
+}
+
+.pdv-contagem {
+  margin: 0;
+  color: var(--cor-texto-suave);
+  font-size: var(--fonte-pequena);
+}
+
+.busca-vazia {
+  margin: 0;
+  color: var(--cor-texto-suave);
+  font-size: var(--fonte-base);
+}
+
+.pdv-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  gap: var(--espaco-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pdv-grade > li {
+  display: flex;
+}
+
+.pdv-card {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden; /* rede de segurança: nada desenha fora do cartão */
+  min-height: 150px;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--espaco-2);
+  padding: var(--espaco-3);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  background: var(--cor-superficie);
+  color: var(--cor-texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+/* O CSS legado tem "button:hover" global: mantém o fundo do cartão. */
+.pdv-card:hover {
+  border-color: var(--cor-marca);
+  background: var(--cor-superficie);
+}
+
+.pdv-card:active {
+  transform: scale(0.98);
+}
+
+.pdv-card:focus-visible,
+.pdv-chip:focus-visible,
+.pdv-qtd-botao:focus-visible,
+.pdv-carrinho-lista:focus-visible {
+  outline: 2px solid var(--cor-marca);
+  outline-offset: 2px;
+}
+
+.pdv-card-topo {
+  display: flex;
+  flex-wrap: wrap; /* o selo desce para a linha de baixo se não couber ao lado do ícone */
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--espaco-2);
+  min-width: 0;
+}
+
+/* Selos dentro do cartão nunca passam da largura dele: quebram linha em vez de vazar. */
+.pdv-card .selo {
+  max-width: 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+.pdv-card-icone {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  border-radius: var(--raio-campo);
+  background: var(--cor-superficie-2);
+  color: var(--cor-texto-suave);
+}
+
+.pdv-card-nome {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  font-size: var(--fonte-base);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.pdv-card-preco {
+  margin-top: auto;
+  color: var(--cor-texto);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pdv-card-rodape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-1);
+  color: var(--cor-texto-suave);
+  font-size: 12px;
+}
+
+.pdv-mostrar-mais {
+  align-self: center;
+}
+
+/* ---------- Carrinho (coluna direita) ---------- */
+.pdv-carrinho {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+}
+
+.pdv-carrinho-titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--espaco-2);
+  margin: 0;
+  color: var(--cor-texto);
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.pdv-carrinho-contagem {
+  margin-left: auto;
+  color: var(--cor-texto-suave);
+  font-size: var(--fonte-pequena);
+  font-weight: 400;
+}
+
+.pdv-carrinho-vazio {
+  margin: 0;
+  padding: var(--espaco-2) 0;
+  color: var(--cor-texto-suave);
+  font-size: var(--fonte-pequena);
+}
+
+.pdv-carrinho-lista {
+  --pdv-altura-linha: 48px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Acima de 8 linhas: única rolagem interna do PDV, com borda para ficar visível. */
+.pdv-carrinho-lista-limitada {
+  max-height: calc(8 * var(--pdv-altura-linha));
+  overflow-y: auto;
+  padding-right: var(--espaco-1);
+  border-bottom: 1px solid var(--cor-borda);
+  scrollbar-color: var(--cor-borda) transparent;
+}
+
+.pdv-carrinho-linha {
+  min-height: var(--pdv-altura-linha);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 76px auto;
+  align-items: center;
+  gap: var(--espaco-2);
+  padding: var(--espaco-1) 0;
+  border-bottom: 1px solid var(--cor-borda);
+  font-size: var(--fonte-base);
+}
+
+.pdv-carrinho-linha:last-child {
+  border-bottom: 0;
+}
+
+.pdv-carrinho-nome {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+
+.pdv-qtd {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espaco-1);
+}
+
+.pdv-qtd-botao.btn-icone {
+  width: 28px;
+  min-height: 28px;
+}
+
+.pdv-qtd-valor {
+  min-width: 22px;
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pdv-carrinho-subtotal {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 901px) and (max-width: 1100px) {
+  .pdv-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 360px);
+  }
 }

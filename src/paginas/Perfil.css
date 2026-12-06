@@ -1,19 +1,24 @@
-/* Perfil: .pagina + .cartao + .campo (estilos/componentes.css). Duas colunas; uma abaixo de 700px. */
+/* Perfil: .pagina + .cartao + .campo (estilos/componentes.css). Duas colunas; uma abaixo de 700px.
+   Centralização: .pagina já é coluna flex; aqui ela centraliza os filhos na horizontal (align-items) e o título e o
+   cartão têm a mesma largura (100% até --perfil-largura-max). Sem margin: auto nos filhos. */
+.perfil-pagina {
+  --perfil-largura-max: 900px;
+  align-items: center;
+}
+
+.perfil-pagina > .cabecalho-pagina,
+.perfil-pagina > .perfil {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--perfil-largura-max);
+  margin-inline: 0;
+}
+
 .perfil {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
   gap: var(--espaco-5);
-  width: 100%;
-  max-width: 900px;
-  margin-inline: auto;
   padding: var(--espaco-5);
-}
-
-/* Título alinhado com o cartão centralizado */
-.perfil-pagina > .cabecalho-pagina {
-  width: 100%;
-  max-width: 900px;
-  margin-inline: auto;
 }
 
 .perfil-avatar {

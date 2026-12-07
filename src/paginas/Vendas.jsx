@@ -14,13 +14,24 @@ import DetalheVenda from "../componentes/DetalheVenda";
 // devolvido pelo POST. Atualiza ao abrir, a cada minuto e depois de cada venda (ou erro 400).
 const INTERVALO_PROMOCOES_MS = 60000
 
-// D-N: a venda com produto excluído (ou combo com componente excluído) volta 400, sem gravar nada.
-// Lê o id do item do carrinho na mensagem do back para marcar a linha. Sem id, null (mostra só a mensagem).
+// D-N: a venda com produto excluído (ou combo/drink com item excluído, ou drink sem composição) volta 400, sem
+// gravar nada. Lê o id do item do carrinho na mensagem do back para marcar a linha. Sem id, null (mostra só a mensagem).
 function itemBloqueado(mensagem) {
   const texto = String(mensagem ?? "");
   const combo = texto.match(/Produto excluído no combo "(.*?)" \(id (\d+)\): o componente "(.*?)" \(id \d+\)/);
   if (combo) {
     return { idProduto: Number(combo[2]), aviso: `O componente "${combo[3]}" deste combo foi excluído. Remova o combo para finalizar.` };
+  }
+  const drink = texto.match(/Produto excluído no drink "(.*?)" \(id (\d+)\): o ingrediente "(.*?)" \(id \d+\)/);
+  if (drink) {
+    return { idProduto: Number(drink[2]), aviso: `O ingrediente "${drink[3]}" deste drink foi excluído. Remova o drink para finalizar.` };
+  }
+  const semComposicao = texto.match(/Drink sem composição cadastrada: "(.*?)" \(id (\d+)\)/);
+  if (semComposicao) {
+    return {
+      idProduto: Number(semComposicao[2]),
+      aviso: `O drink "${semComposicao[1]}" está sem composição. Remova-o do carrinho ou monte a composição.`,
+    };
   }
   const produto = texto.match(/Produto excluído: "(.*?)" \(id (\d+)\)/);
   if (produto) {
@@ -71,7 +82,8 @@ const ORDENACOES = {
 const PRODUTOS_POR_LOTE = 12
 // Carrinho: até 8 linhas na altura natural; acima disso a lista ganha rolagem própria (única exceção).
 const LINHAS_CARRINHO_VISIVEIS = 8
-// Sem saldo próprio (mesma regra de Perdas): o combo baixa os componentes; o drink, a garrafa.
+// Sem saldo próprio (mesma regra de Perdas): o combo baixa os componentes; o drink, os ingredientes da composição
+// (o cartão do drink mostra a disponibilidade calculada pela composição, quando dá para calcular).
 const SEM_SALDO_PROPRIO = ["COMBO", "DRINK"]
 const ICONE_CATEGORIA = {
   BEBIDA_UNIDADE: Wine,
@@ -97,8 +109,50 @@ function dosesDisponiveis(dose, produtosPorId, mlAbertoPorProduto) {
   return Math.floor(((mlAbertoPorProduto[idPai] ?? 0) + fechadas * mlGarrafa) / mlDose)
 }
 
-// Linha de saldo e selo do cartão. null para quem não tem saldo próprio.
-function estoqueDoCartao(produto, doses) {
+// Drinks disponíveis pela composição (linhas do GET /combos do drink): o menor, entre os ingredientes, de
+// - linha em ml: (ml aberto + garrafas fechadas × volume da garrafa) ÷ ml por drink;
+// - linha em unidades: saldo ÷ quantidade por drink (dose como ingrediente: doses disponíveis ÷ quantidade).
+// null quando não dá para calcular (sem linhas, sem a consulta de garrafas abertas ou dados incompletos).
+function drinksDisponiveis(linhas, produtosPorId, mlAbertoPorProduto) {
+  if (!mlAbertoPorProduto || !linhas?.length) return null
+  let menor = Infinity
+  for (const linha of linhas) {
+    const id = linha.produtoFilho?.idProduto
+    const ingrediente = produtosPorId.get(id) ?? linha.produtoFilho
+    if (id == null || !ingrediente) return null
+    let possiveis
+    if (linha.quantidadeMl != null) {
+      const mlPorDrink = Number(linha.quantidadeMl)
+      const mlGarrafa = Number(ingrediente.volumeMl)
+      if (!(mlPorDrink > 0) || !(mlGarrafa > 0)) return null
+      const fechadas = Math.max(0, Number(ingrediente.qtdUnidade ?? 0))
+      possiveis = Math.floor(((mlAbertoPorProduto[id] ?? 0) + fechadas * mlGarrafa) / mlPorDrink)
+    } else {
+      const porDrink = Number(linha.quantidade)
+      if (!(porDrink > 0)) return null
+      const base = categoriaDe(ingrediente) === "BEBIDA_FRACIONADA"
+        ? dosesDisponiveis(ingrediente, produtosPorId, mlAbertoPorProduto)
+        : Number(ingrediente.qtdUnidade ?? 0)
+      if (base == null) return null
+      possiveis = Math.floor(Math.max(0, base) / porDrink)
+    }
+    menor = Math.min(menor, possiveis)
+  }
+  return menor
+}
+
+// Linha de saldo e selo do cartão. null para quem não tem saldo próprio (e drink sem disponibilidade calculável).
+// drink: { semComposicao, disponiveis } só para DRINK. Selos só informam: a venda não é bloqueada por saldo.
+function estoqueDoCartao(produto, doses, drink) {
+  if (categoriaDe(produto) === "DRINK") {
+    if (drink?.semComposicao) return { texto: null, selo: { classe: "selo-perigo", texto: "Sem composição" } }
+    if (drink?.disponiveis == null) return null
+    const n = drink.disponiveis
+    return {
+      texto: `${n} ${n === 1 ? "drink disponível" : "drinks disponíveis"}`,
+      selo: n <= 0 ? { classe: "selo-perigo", texto: "Sem estoque" } : null,
+    }
+  }
   if (SEM_SALDO_PROPRIO.includes(categoriaDe(produto))) return null
   if (doses != null) {
     return {
@@ -174,6 +228,8 @@ function VendasPage() {
   const [versaoEstoque, setVersaoEstoque] = useState(0)
   // { [idProduto da garrafa]: ml aberto } para as doses; null = sem permissão ou consulta falhou.
   const [mlAberto, setMlAberto] = useState(null)
+  // Map idProduto do combo/drink → linhas do GET /combos; null = consulta falhou (aí o drink não mostra nada).
+  const [composicoes, setComposicoes] = useState(null)
   const podeVerEstoque = temPermissao("estoque_ver")
   const buscaRef = useRef(null)
   const gradeRef = useRef(null)
@@ -214,6 +270,34 @@ function VendasPage() {
 
     carregarProdutos()
 
+  }, [versaoEstoque])
+
+  // --- COMPOSIÇÕES (GET /combos: uma linha por item de cada combo e drink), para a disponibilidade dos drinks ---
+  useEffect(() => {
+    let ativo = true
+
+    api.get("/combos", autenticacao())
+      .then((resposta) => {
+        if (!ativo) return
+        if (!Array.isArray(resposta.data)) {
+          setComposicoes(null)
+          return
+        }
+        const porDono = new Map()
+        for (const linha of resposta.data) {
+          const id = linha.produtoPai?.idProduto
+          if (id == null) continue
+          if (!porDono.has(id)) porDono.set(id, [])
+          porDono.get(id).push(linha)
+        }
+        setComposicoes(porDono)
+      })
+      .catch((erro) => {
+        console.error(erro)
+        if (ativo) setComposicoes(null)
+      })
+
+    return () => { ativo = false }
   }, [versaoEstoque])
 
   // --- GARRAFAS ABERTAS (ml), para as doses disponíveis ---
@@ -388,6 +472,16 @@ function VendasPage() {
   const produtosVisiveis = resultadosBusca.slice(0, quantidadeVisivel)
   const produtosPorId = new Map(produtosBanco.map((p) => [p.idProduto, p]))
   const quantidadeNoCarrinho = Object.fromEntries(carrinho.map((item) => [item.idProduto, item.quantidade]))
+  // Drink sem nenhuma linha de composição: o back recusa a venda. Só vale quando a consulta das composições deu certo.
+  const drinkSemComposicao = (produto) =>
+    categoriaDe(produto) === "DRINK" && composicoes != null && !composicoes.has(produto.idProduto)
+  const infoDrink = (produto) =>
+    categoriaDe(produto) !== "DRINK"
+      ? null
+      : {
+          semComposicao: drinkSemComposicao(produto),
+          disponiveis: drinksDisponiveis(composicoes?.get(produto.idProduto), produtosPorId, mlAberto),
+        }
 
   function mostrarMais() {
     const primeiroNovo = produtosVisiveis.length
@@ -408,6 +502,11 @@ function VendasPage() {
 
   // --- ADICIONAR AO CARRINHO ---
   function adicionarAoCarrinho(produto) {
+    if (drinkSemComposicao(produto)) {
+      setMensagem(`Monte a composição do drink "${produto.nome}" para vender.`);
+      setTimeout(() => setMensagem(""), 3000);
+      return;
+    }
     const itemExistente = carrinho.find(item => item.idProduto === produto.idProduto);
 
     if (itemExistente) {
@@ -828,7 +927,8 @@ function VendasPage() {
           ) : (
             <ul className="pdv-grade" ref={gradeRef}>
               {produtosVisiveis.map((produto) => {
-                const estoque = estoqueDoCartao(produto, dosesDisponiveis(produto, produtosPorId, mlAberto))
+                const drink = infoDrink(produto)
+                const estoque = estoqueDoCartao(produto, dosesDisponiveis(produto, produtosPorId, mlAberto), drink)
                 const noCarrinho = quantidadeNoCarrinho[produto.idProduto]
                 return (
                   <li key={produto.idProduto}>
@@ -836,7 +936,12 @@ function VendasPage() {
                       type="button"
                       className="pdv-card"
                       onClick={() => adicionarAoCarrinho(produto)}
-                      title={`Adicionar ${produto.nome} (cód. ${produto.idProduto})`}
+                      disabled={Boolean(drink?.semComposicao)}
+                      title={
+                        drink?.semComposicao
+                          ? "Monte a composição do drink para vender"
+                          : `Adicionar ${produto.nome} (cód. ${produto.idProduto})`
+                      }
                     >
                       <span className="pdv-card-topo">
                         <ImagemProduto produto={produto} />

@@ -25,8 +25,13 @@ const FILTROS_ESTOQUE = {
 const inativo = (produto) => produto.ativo === false;
 const saldoDe = (produto) => Number(produto.qtdUnidade ?? 0);
 const minimoDe = (produto) => (produto.qtdMinimo == null ? null : Number(produto.qtdMinimo));
+// Drink não tem saldo próprio (a venda baixa os ingredientes): sem alerta, fora dos filtros de estoque e da reposição.
+const semSaldoProprio = (produto) => categoriaDe(produto) === "DRINK";
+// Combo e drink têm composição (botão "Composição" na tabela).
+const temComposicao = (produto) => ["COMBO", "DRINK"].includes(categoriaDe(produto));
 
 function situacaoEstoque(produto) {
+  if (semSaldoProprio(produto)) return "ok";
   if (saldoDe(produto) <= 0) return "zerado";
   const minimo = minimoDe(produto);
   if (minimo != null && saldoDe(produto) <= minimo) return "baixo";
@@ -60,6 +65,8 @@ const FORM_PRODUTO_VAZIO = {
 
 // Dose (BEBIDA_FRACIONADA) não tem estoque próprio: a venda baixa ml da garrafa de origem (produtoPai, BEBIDA_UNIDADE).
 const ehDose = (form) => form.categoria === "BEBIDA_FRACIONADA";
+// Drink também não tem estoque próprio: a venda baixa os ingredientes da composição (ml de garrafa ou unidades).
+const ehDrink = (form) => form.categoria === "DRINK";
 const idPaiDe = (produto) => produto?.produtoPai?.idProduto ?? produto?.idProdutoPai ?? null;
 
 // Garrafas que podem ser origem de dose: BEBIDA_UNIDADE ativas com volume. Na edição, a garrafa já gravada entra
@@ -104,6 +111,7 @@ function erroInteiro(valor, rotulo, { permiteNegativo = false } = {}) {
 // Validação no cliente, espelhando o ProdutoRequestDTO. Devolve { campo: mensagem } só com os campos inválidos.
 // qtdUnidade: no cadastro, vazio = 0 (saldo inicial); na edição é obrigatório. Negativo é aceito (o DTO só exige não nulo).
 // Dose: sem embalagem/qtd mínima/qtd unidade; exige garrafa de origem e 0 < volume da dose <= volume da garrafa.
+// Drink: sem embalagem/qtd mínima/qtd unidade; volume opcional (se preenchido, inteiro >= 0).
 function validarProduto(form, { cadastro, garrafas = [] }) {
   const erros = {};
   if (!texto(form.nome)) erros.nome = "Informe o nome do produto.";
@@ -128,6 +136,11 @@ function validarProduto(form, { cadastro, garrafas = [] }) {
     else if (Number(form.volumeMl) <= 0) erros.volumeMl = "O volume da dose deve ser maior que zero.";
     else if (garrafa && Number(form.volumeMl) > Number(garrafa.volumeMl)) {
       erros.volumeMl = `A dose não pode passar do volume da garrafa (${Number(garrafa.volumeMl).toLocaleString("pt-BR")} ml).`;
+    }
+  } else if (ehDrink(form)) {
+    if (texto(form.volumeMl)) {
+      const volume = erroInteiro(form.volumeMl, "o volume do drink em ml");
+      if (volume) erros.volumeMl = volume;
     }
   } else {
     if (!EMBALAGENS[form.embalagem]) erros.embalagem = "Selecione a embalagem.";
@@ -159,16 +172,18 @@ function custoAcimaDoPreco(form) {
 // Corpo do POST/PUT a partir de um formulário já validado.
 // Dose: o DTO exige embalagem, qtdMinima e qtdUnidade não nulos. Vai a embalagem gravada (ou ND) e, na edição, os
 // números já gravados (não zera o saldo de dose antiga que ainda controla as próprias garrafas); no cadastro, 0.
+// Drink: o mesmo para embalagem/qtdMinima/qtdUnidade; volumeMl vazio vai null e idProdutoPai nunca vai (o back recusa).
 function corpoProduto(form) {
   const dose = ehDose(form);
+  const semEstoque = dose || ehDrink(form);
   const inteiroOuZero = (valor) => (/^-?\d+$/.test(texto(valor)) ? Number(texto(valor)) : 0);
   return {
     nome: texto(form.nome),
     preco: Number(texto(form.preco).replace(",", ".")),
-    embalagem: dose ? (EMBALAGENS[form.embalagem] ? form.embalagem : "ND") : form.embalagem,
-    volumeMl: Number(form.volumeMl),
-    qtdMinima: dose ? Math.max(0, inteiroOuZero(form.qtdMinima)) : Number(form.qtdMinima),
-    qtdUnidade: dose ? inteiroOuZero(form.qtdUnidade) : Number(texto(form.qtdUnidade) || 0),
+    embalagem: semEstoque ? (EMBALAGENS[form.embalagem] ? form.embalagem : "ND") : form.embalagem,
+    volumeMl: ehDrink(form) && !texto(form.volumeMl) ? null : Number(form.volumeMl),
+    qtdMinima: semEstoque ? Math.max(0, inteiroOuZero(form.qtdMinima)) : Number(form.qtdMinima),
+    qtdUnidade: semEstoque ? inteiroOuZero(form.qtdUnidade) : Number(texto(form.qtdUnidade) || 0),
     ...(dose ? { idProdutoPai: Number(form.idProdutoPai) } : {}),
     categoria: form.categoria,
     // D-O: vazio remove a imagem.
@@ -184,7 +199,7 @@ function dicaCusto(categoria) {
     return "Opcional. Vazio = calculado pela garrafa de origem (custo da garrafa × ml da dose ÷ ml da garrafa). Preencha para sobrescrever.";
   }
   if (categoria === "DRINK") {
-    return "Opcional. Sem custo informado, o lucro do dia não é calculado quando houver drink vendido.";
+    return "Opcional. Vazio = soma do custo dos ingredientes (ml proporcional da garrafa + unidades). Preencha para sobrescrever.";
   }
   return "Opcional. Deixe vazio se não souber.";
 }
@@ -197,6 +212,9 @@ const CATEGORIAS_FORM = Object.fromEntries(
 // Campos do produto, iguais no cadastro e na edição. "erros" já vem filtrado (só o que deve aparecer).
 function CamposProduto({ form, setForm, erros, cadastro, precoBloqueado, garrafas }) {
   const dose = ehDose(form);
+  const drink = ehDrink(form);
+  // Dose e drink não têm embalagem, qtd mínima nem qtd unidade no formulário.
+  const semEstoque = dose || drink;
   const alterar = (campo) => (e) => setForm({ ...form, [campo]: e.target.value });
   const invalido = (campo) => (erros[campo] ? "true" : undefined);
   const id = (campo) => `${cadastro ? "novo" : "editar"}-${campo}`;
@@ -263,7 +281,7 @@ function CamposProduto({ form, setForm, erros, cadastro, precoBloqueado, garrafa
         )}
       </label>
 
-      {!dose && (
+      {!semEstoque && (
         <label className="campo">
           <span>Embalagem {obrigatorio}</span>
           <select
@@ -327,14 +345,17 @@ function CamposProduto({ form, setForm, erros, cadastro, precoBloqueado, garrafa
       )}
 
       <label className="campo">
-        <span>{dose ? "Volume da dose (ml)" : "Volume (ml)"} {obrigatorio}</span>
+        <span>
+          {dose ? "Volume da dose (ml)" : drink ? "Volume do drink (ml)" : "Volume (ml)"} {!drink && obrigatorio}
+        </span>
         <input
           type="number"
           min={dose ? "1" : "0"}
           step="1"
           inputMode="numeric"
+          placeholder={drink ? "Opcional" : undefined}
           value={form.volumeMl}
-          required
+          required={!drink}
           aria-invalid={invalido("volumeMl")}
           aria-describedby={descrito("volumeMl")}
           onChange={alterar("volumeMl")}
@@ -342,7 +363,13 @@ function CamposProduto({ form, setForm, erros, cadastro, precoBloqueado, garrafa
         {erroDe("volumeMl")}
       </label>
 
-      {!dose && (
+      {drink && (
+        <p className="campo-dica campo-inteiro">
+          O drink não tem estoque próprio: a venda baixa os ingredientes da composição. Monte a composição depois de salvar.
+        </p>
+      )}
+
+      {!semEstoque && (
         <>
           <label className="campo">
             <span>Qtd mínima {obrigatorio}</span>
@@ -474,8 +501,8 @@ function ProductsPage() {
   const podeVerMovimentos = temPermissao("estoque_historico");
   const navigate = useNavigate();
 
-  // Repor estoque e nota fiscal só oferecem ativos, mesmo com "Mostrar inativos" ligado.
-  const produtosAtivos = produtos.filter((p) => !inativo(p));
+  // Repor estoque e nota fiscal só oferecem ativos, mesmo com "Mostrar inativos" ligado (e nunca drink: sem saldo próprio).
+  const produtosAtivos = produtos.filter((p) => !inativo(p) && !semSaldoProprio(p));
 
   // Mensagens padronizadas: sucesso (verde), erro (vermelho), info (cinza). Somem sozinhas,
   // menos "info" (ex.: lendo a nota), que é trocada pela mensagem seguinte.
@@ -706,18 +733,22 @@ function ProductsPage() {
         },
       });
 
-      // Combo novo (D-P): abre a composição em seguida, já em edição (sem componentes a venda não baixa nada).
+      // Combo ou drink novo (D-P): abre a composição em seguida, já em edição (sem ela o combo não baixa nada e o
+      // drink nem pode ser vendido).
       const novoCombo = produto.categoria === "COMBO" && resposta.data?.idProduto != null;
+      const novoDrink = produto.categoria === "DRINK" && resposta.data?.idProduto != null;
       avisar(
         novoCombo
           ? "Combo cadastrado. Monte a composição para a venda baixar os componentes do estoque."
-          : produto.qtdUnidade > 0
+          : novoDrink
+            ? "Drink cadastrado. Monte a composição para a venda baixar os ingredientes do estoque."
+            : produto.qtdUnidade > 0
             ? "Produto cadastrado. O saldo inicial foi registrado no histórico de estoque."
             : "Produto cadastrado."
       );
       fecharCadastro();
       carregarProdutos(mostrarInativos);
-      if (novoCombo) setComposicaoDe({ ...resposta.data, iniciarEdicao: true });
+      if (novoCombo || novoDrink) setComposicaoDe({ ...resposta.data, iniciarEdicao: true });
     } catch (error) {
       console.error(error);
       avisar(mensagemDoErro(error, "Não foi possível cadastrar o produto."), "erro");
@@ -986,6 +1017,7 @@ function ProductsPage() {
       String(produto.idProduto) === termoBusca.replace("#", "")
     )) return false;
     if (filtroCategoria && categoriaDe(produto) !== filtroCategoria) return false;
+    if (filtroEstoque && semSaldoProprio(produto)) return false;
     if (filtroEstoque === "SEM_ESTOQUE" && saldoDe(produto) > 0) return false;
     if (filtroEstoque === "ABAIXO_MINIMO" && situacaoEstoque(produto) === "ok") return false;
     return true;
@@ -1138,12 +1170,16 @@ function ProductsPage() {
                     </td>
                     <td><span className="selo">{rotuloCategoria(categoriaDe(item))}</span></td>
                     <td className="num">
-                      <span
-                        className={seloSituacao[situacao] || "produtos-saldo"}
-                        title={textoSituacao[situacao]}
-                      >
-                        {saldoDe(item)}
-                      </span>
+                      {semSaldoProprio(item) ? (
+                        <span className="texto-suave" title="Sem estoque próprio: a venda baixa os ingredientes">—</span>
+                      ) : (
+                        <span
+                          className={seloSituacao[situacao] || "produtos-saldo"}
+                          title={textoSituacao[situacao]}
+                        >
+                          {saldoDe(item)}
+                        </span>
+                      )}
                       {textoSituacao[situacao] && <span className="somente-leitor"> ({textoSituacao[situacao]})</span>}
                       {categoriaDe(item) === "BEBIDA_FRACIONADA" && volumesAbertos && (
                         <span className="produtos-fracionado">
@@ -1155,7 +1191,7 @@ function ProductsPage() {
                         </span>
                       )}
                     </td>
-                    <td className="num">{minimoDe(item) ?? "—"}</td>
+                    <td className="num">{semSaldoProprio(item) ? "—" : minimoDe(item) ?? "—"}</td>
                     <td className="num">
                       {item.custoUnitario == null ? (
                         <span className="texto-suave" title="Preço de custo não informado">—</span>
@@ -1199,7 +1235,7 @@ function ProductsPage() {
                             <ArrowLeftRight size={16} aria-hidden="true" />
                           </button>
                         )}
-                        {categoriaDe(item) === "COMBO" && (
+                        {temComposicao(item) && (
                           <button
                             type="button"
                             className="btn-icone"
@@ -1232,7 +1268,7 @@ function ProductsPage() {
                             <Trash2 size={16} aria-hidden="true" />
                           </button>
                         )}
-                        {!podeCriar && !podeVerPrecos && !podeExcluir && !podeVerMovimentos && categoriaDe(item) !== "COMBO" && (
+                        {!podeCriar && !podeVerPrecos && !podeExcluir && !podeVerMovimentos && !temComposicao(item) && (
                           <span className="texto-suave">—</span>
                         )}
                       </div>

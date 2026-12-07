@@ -92,6 +92,11 @@
   gap: 8px;
 }
 
+/* Drink: seletor "Unidades | ml" antes do produto. */
+.cc-campos-drink {
+  grid-template-columns: 104px 1fr 90px 36px;
+}
+
 .cc-campos select,
 .cc-campos input {
   min-width: 0;

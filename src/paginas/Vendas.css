@@ -829,6 +829,14 @@ td {
   transform: scale(0.98);
 }
 
+/* Drink sem composição: não vendável (o back recusa). */
+.pdv-card:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  border-color: var(--cor-borda);
+  transform: none;
+}
+
 .pdv-card:focus-visible,
 .pdv-chip:focus-visible,
 .pdv-qtd-botao:focus-visible,

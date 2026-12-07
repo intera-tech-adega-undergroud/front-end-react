@@ -6,13 +6,17 @@ import { categoriaDe, rotuloCategoria } from '../utils/categorias'
 import './HistoricoPrecoProduto.css'
 import './ComposicaoCombo.css'
 
-// Composição do combo (D-P, item 15).
+// Composição do combo (D-P, item 15) e do drink (etapa 4). O dono é o produto aberto: COMBO ou DRINK.
 // - GET /combos/{id} (autenticado) → ComboDTO { idCombo, nome, preco, ativo, componentes[ { idProduto, nome,
-//   categoria, ativo, quantidade } ] }
-// - PUT /combos/{id}/componentes { componentes: [ { idProduto, quantidade } ] } (produtos_criar, 1 a 50 itens):
-//   substitui a lista inteira. 400: vazia, item nulo, quantidade ≤ 0, inexistente, repetido, o próprio combo, outro
-//   COMBO, excluído, produto {id} não é COMBO. A mensagem do back é mostrada como veio.
-// - iniciarEdicao: logo depois de cadastrar o combo (Produtos), abre direto em edição se ainda não há componentes.
+//   categoria, ativo, quantidade, quantidadeMl } ] }. quantidadeMl só vem em linha em ml (aí quantidade = 1).
+// - PUT /combos/{id}/componentes { componentes: [ { idProduto, quantidade } | { idProduto, quantidadeMl } ] }
+//   (produtos_criar, 1 a 50 itens): substitui a lista inteira. Cada linha leva UM dos dois; ml só em DRINK e só de
+//   garrafa (BEBIDA_UNIDADE ativa com volumeMl > 0). 400: vazia, item nulo, quantidade ou ml ≤ 0, inexistente,
+//   repetido, o próprio dono, COMBO ou DRINK como componente, excluído, ml em item que não é garrafa com volume.
+//   A mensagem do back é mostrada como veio.
+// - Combo: só unidades ("por combo"). Drink: cada ingrediente em "Unidades" ou "ml" ("por drink"); drink sem
+//   composição não pode ser vendido.
+// - iniciarEdicao: logo depois de cadastrar o combo ou drink (Produtos), abre direto em edição se ainda não há itens.
 
 const MAX_COMPONENTES = 50
 
@@ -23,42 +27,94 @@ const autenticacao = () => ({
 const moeda = (valor) =>
   valor == null ? '—' : Number(valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
 
-function mensagemDoErro(erro, padrao) {
+// Textos que mudam com o dono da composição. O combo mantém os textos de antes.
+const TEXTOS = {
+  combo: {
+    dono: 'combo',
+    item: 'componente',
+    itemMaiusculo: 'Componente',
+    titulo: 'Composição do combo',
+    excluido: 'combo excluído',
+    vazio: 'Este combo ainda não tem componentes. A venda dele não baixa nada do estoque.',
+    itemExcluido: 'Há componente excluído. Para salvar uma nova composição, troque-o ou remova-o.',
+    nota: 'A lista salva substitui a atual. Sem combo dentro de combo e sem produtos excluídos.',
+    precisaUm: 'O combo precisa de pelo menos um componente.',
+    repetido: 'Produto repetido: junte as quantidades em uma linha.',
+    sucesso: 'Composição salva. As próximas vendas do combo já usam a nova lista.',
+  },
+  drink: {
+    dono: 'drink',
+    item: 'ingrediente',
+    itemMaiusculo: 'Ingrediente',
+    titulo: 'Composição do drink',
+    excluido: 'drink excluído',
+    vazio: 'Este drink ainda não tem ingredientes. Sem composição ele não pode ser vendido.',
+    itemExcluido: 'Há ingrediente excluído. Para salvar uma nova composição, troque-o ou remova-o.',
+    nota: 'A lista salva substitui a atual. Em ml, só garrafas (Bebida unidade com volume). Sem combo ou drink como ingrediente e sem produtos excluídos.',
+    precisaUm: 'O drink precisa de pelo menos um ingrediente.',
+    repetido: 'Produto repetido: um produto só pode aparecer uma vez no drink.',
+    sucesso: 'Composição salva. As próximas vendas do drink já baixam estes ingredientes.',
+  },
+}
+
+const SEM_COMPOSICAO_PROPRIA = ['COMBO', 'DRINK']
+
+function mensagemDoErro(erro, padrao, textos = TEXTOS.combo) {
   const status = erro.response?.status
   const mensagem = erro.response?.data?.message
   if (mensagem) return mensagem
-  if (status === 403) return 'Você não tem permissão para alterar a composição do combo.'
-  if (status === 404) return 'Combo não encontrado.'
-  if (status === 400) return 'Composição inválida. Confira os componentes.'
+  if (status === 403) return `Você não tem permissão para alterar a composição do ${textos.dono}.`
+  if (status === 404) return textos.dono === 'drink' ? 'Drink não encontrado.' : 'Combo não encontrado.'
+  if (status === 400) return `Composição inválida. Confira os ${textos.item}s.`
   return padrao
 }
 
+// Linha controlada do editor. modo: "unidades" (quantidade) ou "ml" (quantidadeMl, só no drink).
 let proximaChave = 1
-const novaLinha = (idProduto = '', quantidade = '') => ({ chave: proximaChave++, idProduto: String(idProduto), quantidade: String(quantidade) })
+const novaLinha = (idProduto = '', quantidade = '', modo = 'unidades', quantidadeMl = '') => ({
+  chave: proximaChave++,
+  idProduto: String(idProduto),
+  modo,
+  quantidade: String(quantidade),
+  quantidadeMl: String(quantidadeMl),
+})
 
 // Mesmas regras do back, para avisar antes de enviar. Retorna { geral, linhas: { [chave]: texto } }.
-function validar(linhas, idCombo, infoDe) {
+function validar(linhas, idCombo, infoDe, textos, ehGarrafa) {
   const erros = { geral: '', linhas: {} }
-  if (linhas.length === 0) erros.geral = 'O combo precisa de pelo menos um componente.'
-  if (linhas.length > MAX_COMPONENTES) erros.geral = `O combo pode ter até ${MAX_COMPONENTES} componentes.`
+  if (linhas.length === 0) erros.geral = textos.precisaUm
+  if (linhas.length > MAX_COMPONENTES) erros.geral = `O ${textos.dono} pode ter até ${MAX_COMPONENTES} ${textos.item}s.`
   const vistos = new Set()
   for (const linha of linhas) {
-    const quantidade = Number(linha.quantidade)
+    const emMl = linha.modo === 'ml'
+    const valor = Number(emMl ? linha.quantidadeMl : linha.quantidade)
     let texto = ''
     if (!linha.idProduto) texto = 'Escolha o produto.'
-    else if (Number(linha.idProduto) === Number(idCombo)) texto = 'O combo não pode conter ele mesmo.'
-    else if (infoDe(linha.idProduto).categoria === 'COMBO') texto = 'Não é possível colocar um combo dentro de outro.'
+    else if (Number(linha.idProduto) === Number(idCombo)) texto = `O ${textos.dono} não pode conter ele mesmo.`
+    else if (SEM_COMPOSICAO_PROPRIA.includes(infoDe(linha.idProduto).categoria)) {
+      texto = 'Não é possível colocar um combo ou drink dentro de outro.'
+    }
     else if (infoDe(linha.idProduto).inativo) texto = 'Produto excluído: troque ou remova.'
-    else if (vistos.has(linha.idProduto)) texto = 'Produto repetido: junte as quantidades em uma linha.'
-    else if (!Number.isInteger(quantidade) || quantidade <= 0) texto = 'Quantidade: número inteiro maior que zero.'
+    else if (vistos.has(linha.idProduto)) texto = textos.repetido
+    else if (emMl && !ehGarrafa(linha.idProduto)) texto = 'Em ml, escolha uma garrafa (Bebida unidade com volume).'
+    else if (!Number.isInteger(valor) || valor <= 0) {
+      texto = emMl ? 'ml por drink: número inteiro maior que zero.' : 'Quantidade: número inteiro maior que zero.'
+    }
     if (linha.idProduto) vistos.add(linha.idProduto)
     if (texto) erros.linhas[linha.chave] = texto
   }
   return erros
 }
 
+const qtdPorItem = (c, ehDrink) => {
+  if (!ehDrink) return c.quantidade
+  return c.quantidadeMl != null ? `${c.quantidadeMl} ml` : `${c.quantidade} un`
+}
+
 function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao = false }) {
   const idCombo = combo.idProduto
+  const ehDrink = categoriaDe(combo) === 'DRINK'
+  const textos = ehDrink ? TEXTOS.drink : TEXTOS.combo
   const [versao, setVersao] = useState(0)
   const [resultado, setResultado] = useState({ versao: -1, dados: null, erro: null })
   const [editando, setEditando] = useState(false)
@@ -81,10 +137,10 @@ function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao 
       })
       .catch((erro) => {
         console.error(erro)
-        if (ativo) setResultado({ versao, dados: null, erro: mensagemDoErro(erro, 'Não foi possível carregar a composição.') })
+        if (ativo) setResultado({ versao, dados: null, erro: mensagemDoErro(erro, 'Não foi possível carregar a composição.', textos) })
       })
     return () => { ativo = false }
-  }, [idCombo, versao, iniciarEdicao, podeEditar])
+  }, [idCombo, versao, iniciarEdicao, podeEditar, textos])
 
   useEffect(() => {
     const fecharEsc = (evento) => { if (evento.key === 'Escape') onFechar() }
@@ -96,10 +152,14 @@ function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao 
   const dados = resultado.dados
   const componentes = dados?.componentes ?? []
 
-  // Produtos que podem entrar: ativos, que não são combo e não são o próprio combo.
+  // Produtos que podem entrar: ativos, que não são combo nem drink e não são o próprio dono.
   const elegiveis = produtos
-    .filter((p) => p.ativo !== false && categoriaDe(p) !== 'COMBO' && p.idProduto !== idCombo)
+    .filter((p) => p.ativo !== false && !SEM_COMPOSICAO_PROPRIA.includes(categoriaDe(p)) && p.idProduto !== idCombo)
     .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'))
+  // Linha em ml (só drink): garrafas, isto é, BEBIDA_UNIDADE ativas com volume.
+  const garrafas = elegiveis.filter((p) => categoriaDe(p) === 'BEBIDA_UNIDADE' && Number(p.volumeMl) > 0)
+  const ehGarrafa = (id) => garrafas.some((p) => String(p.idProduto) === String(id))
+  const opcoesDo = (modo) => (modo === 'ml' ? garrafas : elegiveis)
 
   // Nome/categoria/situação de um id: da lista de produtos ou, para componentes atuais fora dela
   // (ex.: excluídos), do próprio ComboDTO.
@@ -112,7 +172,15 @@ function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao 
   }
 
   function comecarEdicao() {
-    setLinhas(componentes.length > 0 ? componentes.map((c) => novaLinha(c.idProduto, c.quantidade)) : [novaLinha('', 1)])
+    setLinhas(
+      componentes.length > 0
+        ? componentes.map((c) =>
+            c.quantidadeMl != null
+              ? novaLinha(c.idProduto, 1, 'ml', c.quantidadeMl)
+              : novaLinha(c.idProduto, c.quantidade),
+          )
+        : [novaLinha('', 1)],
+    )
     setTentouSalvar(false)
     setErroSalvar('')
     setAviso('')
@@ -123,7 +191,16 @@ function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao 
     setLinhas((atuais) => atuais.map((linha) => (linha.chave === chave ? { ...linha, [campo]: valor } : linha)))
   }
 
-  const erros = validar(linhas, idCombo, infoDe)
+  // Trocar Unidades ↔ ml limpa o produto quando ele não vale no novo modo.
+  function trocarModo(chave, modo) {
+    setLinhas((atuais) => atuais.map((linha) => {
+      if (linha.chave !== chave) return linha
+      const continua = opcoesDo(modo).some((p) => String(p.idProduto) === linha.idProduto)
+      return { ...linha, modo, idProduto: continua ? linha.idProduto : '' }
+    }))
+  }
+
+  const erros = validar(linhas, idCombo, infoDe, textos, ehGarrafa)
   const temErro = Boolean(erros.geral) || Object.keys(erros.linhas).length > 0
 
   async function salvar(evento) {
@@ -135,15 +212,21 @@ function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao 
     try {
       const resposta = await api.put(
         `/combos/${idCombo}/componentes`,
-        { componentes: linhas.map((l) => ({ idProduto: Number(l.idProduto), quantidade: Number(l.quantidade) })) },
+        {
+          componentes: linhas.map((l) =>
+            ehDrink && l.modo === 'ml'
+              ? { idProduto: Number(l.idProduto), quantidadeMl: Number(l.quantidadeMl) }
+              : { idProduto: Number(l.idProduto), quantidade: Number(l.quantidade) },
+          ),
+        },
         autenticacao(),
       )
       setResultado({ versao, dados: resposta.data, erro: null })
       setEditando(false)
-      setAviso('Composição salva. As próximas vendas do combo já usam a nova lista.')
+      setAviso(textos.sucesso)
     } catch (erro) {
       console.error(erro)
-      setErroSalvar(mensagemDoErro(erro, 'Não foi possível salvar a composição.'))
+      setErroSalvar(mensagemDoErro(erro, 'Não foi possível salvar a composição.', textos))
     } finally {
       setSalvando(false)
     }
@@ -160,10 +243,10 @@ function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao 
       >
         <div className="hp-topo">
           <div>
-            <h2 id="cc-titulo">Composição do combo</h2>
+            <h2 id="cc-titulo">{textos.titulo}</h2>
             <p>
               {dados?.nome ?? combo.nome} · {moeda(dados?.preco ?? combo.preco)}
-              {(dados ? dados.ativo === false : combo.ativo === false) && ' · combo excluído'}
+              {(dados ? dados.ativo === false : combo.ativo === false) && ` · ${textos.excluido}`}
             </p>
           </div>
           <button type="button" className="hp-fechar" aria-label="Fechar composição" onClick={onFechar}>
@@ -184,15 +267,15 @@ function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao 
         {!carregando && dados && !editando && (
           <>
             {componentes.length === 0 ? (
-              <p className="hp-info">Este combo ainda não tem componentes. A venda dele não baixa nada do estoque.</p>
+              <p className="hp-info">{textos.vazio}</p>
             ) : (
               <div className="hp-tabela-wrap">
                 <table className="hp-tabela">
                   <thead>
                     <tr>
-                      <th>Componente</th>
+                      <th>{textos.itemMaiusculo}</th>
                       <th>Categoria</th>
-                      <th className="hp-num">Qtd. por combo</th>
+                      <th className="hp-num">Qtd. por {textos.dono}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -203,7 +286,7 @@ function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao 
                           {c.ativo === false && <span className="cc-selo-inativo">Excluído</span>}
                         </td>
                         <td>{rotuloCategoria(c.categoria)}</td>
-                        <td className="hp-num">{c.quantidade}</td>
+                        <td className="hp-num">{qtdPorItem(c, ehDrink)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -211,7 +294,7 @@ function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao 
               </div>
             )}
             {componentes.some((c) => c.ativo === false) && (
-              <p className="cc-nota">Há componente excluído. Para salvar uma nova composição, troque-o ou remova-o.</p>
+              <p className="cc-nota">{textos.itemExcluido}</p>
             )}
             <div className="cc-acoes">
               <button type="button" className="cc-secundario" onClick={onFechar}>Fechar</button>
@@ -224,16 +307,28 @@ function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao 
 
         {!carregando && dados && editando && (
           <form className="cc-form" onSubmit={salvar} noValidate>
-            <p className="cc-nota">A lista salva substitui a atual. Sem combo dentro de combo e sem produtos excluídos.</p>
+            <p className="cc-nota">{textos.nota}</p>
             <ul className="cc-linhas">
               {linhas.map((linha) => {
-                const naLista = elegiveis.some((p) => String(p.idProduto) === linha.idProduto)
+                const emMl = ehDrink && linha.modo === 'ml'
+                const opcoes = opcoesDo(emMl ? 'ml' : 'unidades')
+                const naLista = opcoes.some((p) => String(p.idProduto) === linha.idProduto)
                 const erroLinha = tentouSalvar ? erros.linhas[linha.chave] : ''
                 return (
                   <li key={linha.chave}>
-                    <div className="cc-campos">
+                    <div className={ehDrink ? 'cc-campos cc-campos-drink' : 'cc-campos'}>
+                      {ehDrink && (
+                        <select
+                          aria-label="Medida do ingrediente"
+                          value={linha.modo}
+                          onChange={(e) => trocarModo(linha.chave, e.target.value)}
+                        >
+                          <option value="unidades">Unidades</option>
+                          <option value="ml">ml</option>
+                        </select>
+                      )}
                       <select
-                        aria-label="Produto do componente"
+                        aria-label={`Produto do ${textos.item}`}
                         value={linha.idProduto}
                         onChange={(e) => alterarLinha(linha.chave, 'idProduto', e.target.value)}
                         aria-invalid={Boolean(erroLinha)}
@@ -244,9 +339,11 @@ function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao 
                             {infoDe(linha.idProduto).nome}{infoDe(linha.idProduto).inativo ? ' (excluído)' : ''}
                           </option>
                         )}
-                        {elegiveis.map((p) => (
+                        {opcoes.map((p) => (
                           <option key={p.idProduto} value={p.idProduto}>
-                            {p.nome} · {rotuloCategoria(categoriaDe(p))}
+                            {p.nome} · {emMl
+                              ? `${Number(p.volumeMl).toLocaleString('pt-BR')} ml`
+                              : rotuloCategoria(categoriaDe(p))}
                           </option>
                         ))}
                       </select>
@@ -255,14 +352,15 @@ function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao 
                         min="1"
                         step="1"
                         inputMode="numeric"
-                        aria-label="Quantidade por combo"
-                        value={linha.quantidade}
-                        onChange={(e) => alterarLinha(linha.chave, 'quantidade', e.target.value)}
+                        aria-label={emMl ? 'ml por drink' : ehDrink ? 'Qtd. por drink' : 'Quantidade por combo'}
+                        placeholder={emMl ? 'ml' : undefined}
+                        value={emMl ? linha.quantidadeMl : linha.quantidade}
+                        onChange={(e) => alterarLinha(linha.chave, emMl ? 'quantidadeMl' : 'quantidade', e.target.value)}
                       />
                       <button
                         type="button"
                         className="cc-remover"
-                        aria-label="Remover componente"
+                        aria-label={`Remover ${textos.item}`}
                         onClick={() => setLinhas((atuais) => atuais.filter((l) => l.chave !== linha.chave))}
                       >
                         <Trash2 size={15} aria-hidden="true" />
@@ -279,7 +377,7 @@ function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao 
               onClick={() => setLinhas((atuais) => [...atuais, novaLinha('', 1)])}
               disabled={linhas.length >= MAX_COMPONENTES}
             >
-              <Plus size={14} aria-hidden="true" /> Adicionar componente
+              <Plus size={14} aria-hidden="true" /> Adicionar {textos.item}
             </button>
 
             {tentouSalvar && erros.geral && <p className="hp-aviso hp-erro" role="alert">{erros.geral}</p>}

@@ -199,6 +199,10 @@ function VendasPage() {
   const [erroVenda, setErroVenda] = useState(null);
   const [clientes, setClientes] = useState([])
   const [clienteSelecionado, setClienteSelecionado] = useState('')
+  // No fiado só entram clientes liberados para comprar fiado (o back recusa os demais).
+  const clientesFiado = clientes.filter((cliente) => cliente.compraFiado === true)
+  const fiadoAtivo = !divisaoAtiva && formaPagamento === "Fiado"
+  const fiadoSemCliente = fiadoAtivo && clientesFiado.length === 0
   // { [idProduto]: PrecoPromocionalDTO } das promoções vigentes.
   const [promocoes, setPromocoes] = useState({})
   const [versaoPromocoes, setVersaoPromocoes] = useState(0)
@@ -690,6 +694,15 @@ function VendasPage() {
       Number(valorRecebido) + 0.009 < totalComDesconto
     ) {
       setMensagem("O valor recebido é menor que o total da venda.");
+      return;
+    }
+
+    if (fiadoAtivo && !clientesFiado.some((cliente) => String(cliente.idCliente) === String(clienteSelecionado))) {
+      setMensagem(
+        clientesFiado.length === 0
+          ? "Nenhum cliente liberado para fiado. Cadastre em Registro de Fiado."
+          : "Selecione o cliente do fiado."
+      );
       return;
     }
 
@@ -1192,19 +1205,25 @@ function VendasPage() {
                           <User size={16} aria-hidden="true" />
                           Cliente
                         </label>
-                        <select
-                          id="cliente-fiado"
-                          className="select-pagamento"
-                          value={clienteSelecionado}
-                          onChange={(e) => setClienteSelecionado(e.target.value)}
-                        >
-                          <option value="">Selecione</option>
-                          {clientes.map((cliente) => (
-                            <option key={cliente.idCliente} value={cliente.idCliente}>
-                              {cliente.nome}
-                            </option>
-                          ))}
-                        </select>
+                        {clientesFiado.length === 0 ? (
+                          <p className="aviso aviso-alerta" role="status">
+                            Nenhum cliente liberado para fiado. Cadastre em Registro de Fiado.
+                          </p>
+                        ) : (
+                          <select
+                            id="cliente-fiado"
+                            className="select-pagamento"
+                            value={clientesFiado.some((cliente) => String(cliente.idCliente) === String(clienteSelecionado)) ? clienteSelecionado : ""}
+                            onChange={(e) => setClienteSelecionado(e.target.value)}
+                          >
+                            <option value="">Selecione</option>
+                            {clientesFiado.map((cliente) => (
+                              <option key={cliente.idCliente} value={cliente.idCliente}>
+                                {cliente.nome}
+                              </option>
+                            ))}
+                          </select>
+                        )}
                       </>
                     )}
 
@@ -1316,7 +1335,7 @@ function VendasPage() {
               <span>Total</span>
               <strong>{erroDesconto ? "—" : `R$ ${totalComDesconto.toFixed(2)}`}</strong>
             </div>
-            <button type="button" className="btn-finalizar" onClick={finalizarVenda} disabled={!caixaEfetivo || Boolean(erroDesconto)}>
+            <button type="button" className="btn-finalizar" onClick={finalizarVenda} disabled={!caixaEfetivo || Boolean(erroDesconto) || fiadoSemCliente}>
               <img src={iconMoney} alt="" />
               Finalizar venda
             </button>

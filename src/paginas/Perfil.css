@@ -37,11 +37,6 @@
   background: var(--cor-superficie-2);
 }
 
-.perfil-avatar-trocar:focus-within {
-  outline: 2px solid var(--cor-marca);
-  outline-offset: 2px;
-}
-
 .perfil-secoes {
   display: flex;
   flex-direction: column;

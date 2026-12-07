@@ -6,7 +6,7 @@ import ModalCobrarFiado from "../componentes/ModalCobrarFiado";
 import ModalExtratoFiado from "../componentes/ModalExtratoFiado";
 import Estado from "../componentes/Estado";
 import iconMoney from "../assets/iconMoney.svg";
-import api from "../services/api";
+import api, { textoDoErro } from "../services/api";
 
 function CreditRecordPage() {
   const [status, setStatus] = useState("Todos");
@@ -18,8 +18,8 @@ function CreditRecordPage() {
     telefone: "",
     email: "",
     compraFiado: true,
-    saldoDevedor: 0,
   });
+  const [erroCliente, setErroCliente] = useState("");
 
   const [dados, setDados] = useState([]);
   const [mensagem, setMensagem] = useState("");
@@ -67,26 +67,36 @@ function CreditRecordPage() {
   const fecharModalCobrar = () => setRegistroSelecionado(null);
   const fecharExtrato = () => setRegistroExtrato(null);
 
+  const abrirModalCliente = () => {
+    setErroCliente("");
+    setMostrarModalCliente(true);
+  };
+
   const salvarCliente = async () => {
     if (salvandoCliente) return;
 
     if (!novoCliente.nome.trim()) {
-      setMensagem("Informe o nome do cliente.");
+      setErroCliente("Informe o nome do cliente.");
       return;
     }
 
     try {
       setSalvandoCliente(true);
+      setErroCliente("");
 
-      // Mantido sem Authorization, como no código original
-      await api.post("/clientes", novoCliente);
+      const token = localStorage.getItem("tokenAdega");
+
+      await api.post("/clientes", novoCliente, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
 
       setNovoCliente({
         nome: "",
         telefone: "",
         email: "",
         compraFiado: true,
-        saldoDevedor: 0,
       });
 
       setMostrarModalCliente(false);
@@ -94,7 +104,19 @@ function CreditRecordPage() {
 
     } catch (erro) {
       console.error("ERRO AO CADASTRAR CLIENTE:", erro);
-      setMensagem("Erro ao cadastrar cliente.");
+      // 400 (dados inválidos), 401/403 (sem login ou sem permissão): mostra a mensagem do back no modal.
+      const status = erro.response?.status;
+      const data = erro.response?.data;
+      const detalhe = data && typeof data === "object"
+        ? data.message ?? data.mensagem ?? data.erro ?? textoDoErro(data)
+        : textoDoErro(data);
+      setErroCliente(
+        [400, 401, 403].includes(status) && detalhe
+          ? detalhe
+          : status === 403
+            ? "Você não tem permissão para cadastrar clientes."
+            : "Erro ao cadastrar cliente."
+      );
     } finally {
       setSalvandoCliente(false);
     }
@@ -158,7 +180,7 @@ function CreditRecordPage() {
           </p>
         </div>
         <div className="cabecalho-pagina-acoes">
-          <button type="button" className="btn-primario" onClick={() => setMostrarModalCliente(true)}>
+          <button type="button" className="btn-primario" onClick={abrirModalCliente}>
             <UserPlus size={18} strokeWidth={2.5} aria-hidden="true" />
             Cadastrar Cliente Fiado
           </button>
@@ -268,23 +290,11 @@ function CreditRecordPage() {
                 </select>
               </label>
 
-              <label className="campo">
-                Saldo devedor inicial
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  value={novoCliente.saldoDevedor}
-                  onChange={(e) =>
-                    setNovoCliente({
-                      ...novoCliente,
-                      saldoDevedor: Number(e.target.value),
-                    })
-                  }
-                  placeholder="0.00"
-                />
-              </label>
             </div>
+
+            {erroCliente && (
+              <p className="aviso aviso-perigo" role="alert">{erroCliente}</p>
+            )}
 
             <div className="modal-acoes">
               <button

@@ -12,6 +12,7 @@ import {
   deltaComSinal,
   rotuloTipoMovimento,
 } from "../utils/movimentosEstoque";
+import { moeda, valorDoMovimento } from "../utils/moeda";
 import "./Perdas.css";
 
 // Perdas, amostras e ajustes de unidade (D-R, item 18): POST /produtos/{id}/movimentos
@@ -29,6 +30,11 @@ import "./Perdas.css";
 // Últimos registros: GET /estoque/movimentos?tipo=... (estoque_historico). Sem essa permissão, a tela mostra
 // só o que foi registrado nesta visita (a partir das respostas 201).
 // Combos não têm saldo próprio (baixam os componentes) e ficam fora da lista.
+// Valor das perdas (etapa 3): os movimentos de GET /estoque/movimentos trazem custoTotal (R$ ou null; só PERDA e
+// AMOSTRA têm valor, null nelas = sem custo cadastrado no registro). GET /estoque/perdas/resumo?dataInicio&dataFim
+// (AAAA-MM-DD, opcionais; estoque_historico) → { dataInicio, dataFim, total, registros, registrosComCusto,
+// porTipo:[ { tipo, total, registros, registrosComCusto } ] }; registros = movimentos dos dois livros (unidades e ml),
+// não ocorrências. As respostas 201 não trazem valor: depois de registrar, o resumo e a lista são recarregados.
 
 const TIPOS = {
   PERDA: { rotulo: "Perda", botao: "Registrar perda", permissao: "estoque_perdas", exemplo: "Ex.: garrafa quebrou no recebimento" },
@@ -44,6 +50,37 @@ const ehDrink = (produto) => categoriaDe(produto) === "DRINK";
 const textoMedida = (quantidade, medida, nome) => `${quantidade} ${medida === "ML" ? "ml" : "un"} de ${nome}`;
 
 const LIMITE_RECENTES = 10;
+
+// Períodos do resumo de prejuízo, em datas de America/Sao_Paulo. Não há helper com fuso no projeto (o Dashboard usa
+// a data local do navegador): aqui a data de "hoje" vem do Intl com o fuso fixo.
+const PERIODOS_RESUMO = [
+  ["HOJE", "Hoje"],
+  ["SETE_DIAS", "7 dias"],
+  ["MES", "Mês atual"],
+  ["TUDO", "Tudo"],
+];
+
+function hojeEmSaoPaulo() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+}
+
+function diasAntes(iso, dias) {
+  const data = new Date(`${iso}T12:00:00Z`);
+  data.setUTCDate(data.getUTCDate() - dias);
+  return data.toISOString().slice(0, 10);
+}
+
+function datasDoPeriodo(periodo) {
+  const hoje = hojeEmSaoPaulo();
+  if (periodo === "HOJE") return { dataInicio: hoje, dataFim: hoje };
+  if (periodo === "SETE_DIAS") return { dataInicio: diasAntes(hoje, 6), dataFim: hoje };
+  if (periodo === "MES") return { dataInicio: `${hoje.slice(0, 8)}01`, dataFim: hoje };
+  return {};
+}
+
+const dataBr = (iso) => (iso ? String(iso).split("-").reverse().join("/") : "");
 
 function mensagemDoErro(erro, padrao) {
   const status = erro.response?.status;
@@ -151,7 +188,9 @@ function PerdasPage() {
       <h1>Perdas</h1>
       <p className="paragrafo">Registre perdas, amostras e ajustes de estoque. Tudo vai para o histórico de estoque.</p>
 
-      {temPermissao("estoque_ver") && <GarrafasAbertas key={versaoGarrafas} />}
+      {temPermissao("estoque_ver") && (
+        <GarrafasAbertas key={versaoGarrafas} onSaidaRegistrada={() => setVersaoRecentes((v) => v + 1)} />
+      )}
 
       <section className="pu-secao" aria-labelledby="pu-titulo">
         <div className="pu-topo">
@@ -181,6 +220,8 @@ function PerdasPage() {
           </div>
         </div>
 
+        {podeHistorico && <ResumoPrejuizo versaoExterna={versaoRecentes} />}
+
         {!podeRegistrar && (
           <p className="pu-info">Você não tem permissão para registrar perdas, amostras ou ajustes.</p>
         )}
@@ -188,7 +229,7 @@ function PerdasPage() {
         {aviso && <p className={`pu-aviso pu-${aviso.tipo}`} role="status">{aviso.texto}</p>}
 
         {podeHistorico ? (
-          <UltimosRegistros versaoExterna={versaoRecentes} />
+          <UltimosRegistros versaoExterna={versaoRecentes} onAtualizar={() => setVersaoRecentes((v) => v + 1)} />
         ) : (
           registradosAgora.length > 0 && (
             <>
@@ -215,8 +256,86 @@ function PerdasPage() {
   );
 }
 
+// "Prejuízo no período" (GET /estoque/perdas/resumo). Recarrega com versaoExterna (registros e Atualizar).
+function ResumoPrejuizo({ versaoExterna }) {
+  const [periodo, setPeriodo] = useState("MES");
+  const [resultado, setResultado] = useState({ chave: null, dados: null, erro: null });
+  const chave = `${periodo}|${versaoExterna}`;
+  const carregando = resultado.chave !== chave;
+
+  useEffect(() => {
+    let ativo = true;
+    const [periodoAtual] = chave.split("|");
+    api.get("/estoque/perdas/resumo", { ...autenticacao(), params: datasDoPeriodo(periodoAtual) })
+      .then((resposta) => {
+        if (ativo) setResultado({ chave, dados: resposta.data ?? null, erro: null });
+      })
+      .catch((erro) => {
+        console.error(erro);
+        if (ativo) {
+          setResultado({
+            chave,
+            dados: null,
+            erro: erro.response?.status === 403
+              ? "Você não tem permissão para ver o resumo das perdas."
+              : erro.response?.data?.message || "Não foi possível carregar o resumo das perdas.",
+          });
+        }
+      });
+    return () => { ativo = false };
+  }, [chave]);
+
+  const dados = resultado.dados;
+  const totalDoTipo = (tipo) => (dados?.porTipo ?? []).find((t) => t.tipo === tipo)?.total ?? 0;
+  const registros = Number(dados?.registros ?? 0);
+  const comCusto = Number(dados?.registrosComCusto ?? 0);
+  const parcial = comCusto < registros;
+  const intervalo = dados?.dataInicio || dados?.dataFim
+    ? `${dataBr(dados.dataInicio) || "início"} a ${dataBr(dados.dataFim) || "hoje"}`
+    : "Todo o período";
+
+  return (
+    <section className="pu-resumo" aria-labelledby="pu-resumo-titulo">
+      <div className="pu-resumo-topo">
+        <h3 id="pu-resumo-titulo" className="pu-subtitulo">Prejuízo no período</h3>
+        <div className="pu-abas" role="group" aria-label="Período do resumo">
+          {PERIODOS_RESUMO.map(([codigo, rotulo]) => (
+            <button
+              key={codigo}
+              type="button"
+              aria-pressed={periodo === codigo}
+              className={periodo === codigo ? "ativa" : ""}
+              onClick={() => setPeriodo(codigo)}
+            >
+              {rotulo}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {carregando && <p className="pu-info">Carregando…</p>}
+      {!carregando && resultado.erro && <p className="pu-aviso pu-erro" role="alert">{resultado.erro}</p>}
+      {!carregando && !resultado.erro && dados && (
+        <>
+          <p className="pu-resumo-total">
+            <strong>{moeda(dados.total ?? 0)}</strong>
+            <span className="pu-resumo-intervalo">{intervalo}</span>
+          </p>
+          <p className="pu-resumo-linha">
+            Perdas {moeda(totalDoTipo("PERDA"))} · Amostras {moeda(totalDoTipo("AMOSTRA"))}
+          </p>
+          <p className={`pu-resumo-cobertura${parcial ? " pu-resumo-parcial" : ""}`}>
+            {comCusto} de {registros} {registros === 1 ? "movimento" : "movimentos"} com custo
+            {parcial && " · o total considera só os movimentos com custo cadastrado"}
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
 // Últimas perdas, amostras ou ajustes (GET /estoque/movimentos?tipo=…&limit=10), um tipo por vez.
-function UltimosRegistros({ versaoExterna }) {
+function UltimosRegistros({ versaoExterna, onAtualizar }) {
   const [tipo, setTipo] = useState("PERDA");
   const [versao, setVersao] = useState(0);
   const [resultado, setResultado] = useState({ chave: null, movimentos: [], erro: null });
@@ -263,7 +382,14 @@ function UltimosRegistros({ versaoExterna }) {
           ))}
         </div>
         <div className="pu-recentes-acoes">
-          <button type="button" className="pu-botao-secundario" onClick={() => setVersao((v) => v + 1)}>
+          <button
+            type="button"
+            className="pu-botao-secundario"
+            onClick={() => {
+              setVersao((v) => v + 1);
+              onAtualizar?.();
+            }}
+          >
             <RefreshCw size={14} aria-hidden="true" /> Atualizar
           </button>
           <Link className="pu-link" to={`/historico-estoque?tipo=${tipo}`}>Ver histórico completo</Link>
@@ -276,13 +402,14 @@ function UltimosRegistros({ versaoExterna }) {
         <p className="pu-info">Nenhum registro de {TIPOS[tipo].rotulo.toLowerCase()} ainda.</p>
       )}
       {!carregando && !resultado.erro && resultado.movimentos.length > 0 && (
-        <TabelaMovimentos movimentos={resultado.movimentos} />
+        <TabelaMovimentos movimentos={resultado.movimentos} comValor />
       )}
     </div>
   );
 }
 
-function TabelaMovimentos({ movimentos }) {
+// comValor: só com os dados do GET (as respostas 201 de "Registrados agora" não trazem custoTotal).
+function TabelaMovimentos({ movimentos, comValor = false }) {
   return (
     <div className="perdas-table-wrap">
       <table>
@@ -293,6 +420,7 @@ function TabelaMovimentos({ movimentos }) {
             <th>Tipo</th>
             <th>Qtd.</th>
             <th>Saldo</th>
+            {comValor && <th className="pu-num">Valor</th>}
             <th>Motivo</th>
             <th>Responsável</th>
           </tr>
@@ -300,6 +428,7 @@ function TabelaMovimentos({ movimentos }) {
         <tbody>
           {movimentos.map((m) => {
             const delta = Number(m.delta ?? 0);
+            const valor = comValor ? valorDoMovimento(m.tipo, m.custoTotal) : null;
             return (
               <tr key={m.id}>
                 <td className="pu-nowrap">{dataHoraMovimento(m.criadoEm)}</td>
@@ -307,6 +436,7 @@ function TabelaMovimentos({ movimentos }) {
                 <td>{rotuloTipoMovimento(m.tipo)}</td>
                 <td className={delta < 0 ? "prejuizo" : "pu-positivo"}>{deltaComSinal(delta)}</td>
                 <td className="pu-nowrap">{m.saldoAnterior} → {m.saldoPosterior}</td>
+                {comValor && <td className="pu-num pu-nowrap" title={valor.title}>{valor.texto}</td>}
                 <td>{m.motivo || "—"}</td>
                 <td>{m.responsavel?.nome ?? "—"}</td>
               </tr>

@@ -33,7 +33,8 @@
 | Tarefa 22 — dose com garrafa de origem no cadastro, rótulos Dose/Drink, PDV redesenhado (cartões + carrinho lateral) | pronto (gravar `idProdutoPai` depende do back) | pendente (dev) |
 | Etapa 4 — drink sem estoque próprio, composição em ml ou unidades, disponibilidade do drink no PDV | pronto (não testado no navegador) | 796a66e |
 | Etapa 5 — perda e amostra de drink pronto em Perdas (POST /drinks/{id}/baixas) | pronto (não testado no navegador) | 65319f9 |
-| PDV — estoque negativo permitido (aviso no carrinho em vez de bloqueio) e quantidade digitável | pronto (não testado no navegador) | pendente (dev) |
+| PDV — estoque negativo permitido (aviso no carrinho em vez de bloqueio) e quantidade digitável | pronto (não testado no navegador) | 6ed461b |
+| Etapa 3 do valor das perdas — resumo "Prejuízo no período" em Perdas e coluna Valor (Perdas, histórico de estoque, movimentos da garrafa) | pronto (não testado no navegador) | pendente (dev) |
 
 ## Tarefa 4
 
@@ -88,6 +89,17 @@ envia e mostra a resposta ou a mensagem do back. Nenhuma mudança no front foi n
   são compartilhados pelo cancelamento e pela devolução. O `CancelarVenda` não controla mais a própria
   abertura; quem controla é o `DetalheVenda`.
 - `HistoricoVendas.jsx`: `DetalheVenda` com `key={idDetalhe}`, para zerar o estado ao abrir outra venda.
+
+## Etapa 3 do valor das perdas (07/12/2026) — resumo e coluna Valor: PRONTO
+
+- **Perdas**: card "Prejuízo no período" (`GET /estoque/perdas/resumo`, só com `estoque_historico`): total em R$,
+  "Perdas R$ X · Amostras R$ Y", "N de M movimentos com custo" (amarelo quando parcial). Períodos Hoje, 7 dias, Mês
+  atual (padrão) e Tudo, em datas de America/Sao_Paulo (Intl com fuso fixo; o projeto não tinha helper com fuso).
+  Recarrega após perda/amostra/ajuste, baixa de drink, saída de ml em GarrafasAbertas (`onSaidaRegistrada`) e no
+  "Atualizar" dos últimos registros.
+- Coluna "Valor" (`custoTotal`) em Últimos registros (oculta em "Registrados agora": o 201 não traz valor), no
+  histórico de estoque e nos movimentos da garrafa. null em PERDA/AMOSTRA = "—" com title "Sem custo cadastrado no
+  momento do registro"; demais tipos "—". Formatador único em `src/utils/moeda.js` (só nessas telas).
 
 ## PDV (07/12/2026) — estoque negativo permitido e quantidade digitável: PRONTO
 

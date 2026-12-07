@@ -415,3 +415,53 @@ td {
 .pu-previa-erro strong:last-child {
   color: var(--cor-perigo);
 }
+
+/* Valor das perdas (etapa 3): resumo "Prejuízo no período" e coluna Valor */
+.pu-resumo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+  padding: var(--espaco-4);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  background: var(--cor-superficie);
+}
+
+.pu-resumo-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pu-resumo-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--espaco-2) var(--espaco-3);
+  margin: 0;
+}
+
+.pu-resumo-total strong {
+  color: var(--cor-perigo);
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pu-resumo-intervalo,
+.pu-resumo-linha,
+.pu-resumo-cobertura {
+  margin: 0;
+  color: var(--cor-texto-suave);
+  font-size: 13px;
+}
+
+.pu-resumo-parcial {
+  color: var(--cor-alerta);
+}
+
+.pu-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

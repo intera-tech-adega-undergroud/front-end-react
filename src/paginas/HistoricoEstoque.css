@@ -64,3 +64,9 @@
   color: var(--cor-texto-suave);
   overflow-wrap: anywhere;
 }
+
+/* Valor das perdas (custoTotal em PERDA/AMOSTRA) */
+.he-valor {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

@@ -12,6 +12,7 @@ import {
   deltaComSinal,
   rotuloTipoMovimento,
 } from '../utils/movimentosEstoque'
+import { valorDoMovimento } from '../utils/moeda'
 import './HistoricoVendas.css'
 import './HistoricoEstoque.css'
 
@@ -19,6 +20,7 @@ import './HistoricoEstoque.css'
 // mais antigo. Filtros idProduto, tipo, dataInicio/dataFim (AAAA-MM-DD) e idFuncionario. Só unidades: o ml
 // das garrafas fica em Perdas → Garrafas abertas → Movimentos.
 // Abre filtrada por ?idProduto=N (link "Movimentações" em Produtos) ou ?tipo=PERDA (link de Perdas).
+// Valor: custoTotal (R$ ou null) só em PERDA/AMOSTRA; null nelas = sem custo cadastrado no momento do registro.
 
 const LIMITE = 20
 const FILTROS_VAZIOS = { idProduto: '', tipo: '', dataInicio: '', dataFim: '', idFuncionario: '' }
@@ -259,6 +261,7 @@ function HistoricoEstoque() {
               <th className="hv-num">Qtd.</th>
               <th className="hv-num">Saldo antes</th>
               <th className="hv-num">Saldo depois</th>
+              <th className="hv-num">Valor</th>
               <th>Responsável</th>
               <th>Motivo</th>
               <th>Venda</th>
@@ -266,17 +269,18 @@ function HistoricoEstoque() {
           </thead>
           <tbody>
             {carregando && (
-              <tr><td colSpan="9" className="hv-vazio">Carregando…</td></tr>
+              <tr><td colSpan="10" className="hv-vazio">Carregando…</td></tr>
             )}
             {!carregando && !resultado.erro && movimentos.length === 0 && (
               <tr>
-                <td colSpan="9" className="hv-vazio">
+                <td colSpan="10" className="hv-vazio">
                   {filtrosAtivos ? 'Nenhuma movimentação encontrada com esses filtros.' : 'Nenhuma movimentação registrada.'}
                 </td>
               </tr>
             )}
             {movimentos.map((movimento) => {
               const delta = Number(movimento.delta ?? 0)
+              const valor = valorDoMovimento(movimento.tipo, movimento.custoTotal)
               return (
                 <tr key={movimento.id}>
                   <td className="he-data">{dataHoraMovimento(movimento.criadoEm)}</td>
@@ -292,6 +296,7 @@ function HistoricoEstoque() {
                   </td>
                   <td className="hv-num">{movimento.saldoAnterior ?? '—'}</td>
                   <td className="hv-num">{movimento.saldoPosterior ?? '—'}</td>
+                  <td className="hv-num he-valor" title={valor.title}>{valor.texto}</td>
                   <td>{movimento.responsavel?.nome ?? '—'}</td>
                   <td className="he-motivo">{movimento.motivo || '—'}</td>
                   <td>

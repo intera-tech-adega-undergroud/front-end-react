@@ -3,12 +3,15 @@ import { createPortal } from 'react-dom'
 import { History, RefreshCw, X } from 'lucide-react'
 import api from '../services/api'
 import { temPermissao } from '../utils/permissoes'
+import { valorDoMovimento } from '../utils/moeda'
 import './GarrafasAbertas.css'
 
 // Garrafas abertas (item 7): volume restante, amostra/perda e movimentos de cada garrafa.
 // - GET /unidadesBebidas/status/ABERTO (estoque_ver)
 // - POST /unidadesBebidas/{id}/saidas { tipo: AMOSTRA|PERDA, ml, motivo } (estoque_perdas)
-// - GET /unidadesBebidas/{id}/movimentos (estoque_ver), mais recente primeiro
+// - GET /unidadesBebidas/{id}/movimentos (estoque_ver), mais recente primeiro; custoTotal (R$ ou null) só em
+//   PERDA/AMOSTRA (null nelas = sem custo cadastrado no registro), mostrado na coluna Valor
+// - onSaidaRegistrada (opcional): avisa a página (Perdas) para recarregar o resumo de prejuízo e os últimos registros
 // - GET /unidadesBebidas/status/FECHADO (estoque_ver): lacradas. D-M = 2: a saída numa lacrada abre a garrafa
 //   como a venda (−1 unidade do produto, ABERTURA e depois a AMOSTRA/PERDA); ml acima do volume = 409 sem abrir.
 
@@ -47,7 +50,7 @@ function mensagemDoErro(erro, padrao, lacrada = false) {
   return padrao
 }
 
-function GarrafasAbertas() {
+function GarrafasAbertas({ onSaidaRegistrada }) {
   const podeRegistrar = temPermissao('estoque_perdas')
   const [versao, setVersao] = useState(0)
   const [resultado, setResultado] = useState({ versao: -1, garrafas: [], erro: null })
@@ -91,6 +94,7 @@ function GarrafasAbertas() {
       texto: lacrada ? `Garrafa aberta e 1 unidade baixada do estoque. ${registrada}` : registrada,
     })
     setVersao((v) => v + 1)
+    onSaidaRegistrada?.()
   }
 
   return (
@@ -467,23 +471,28 @@ function ModalMovimentos({ garrafa, onFechar }) {
                 <th>Tipo</th>
                 <th className="ga-num">ml</th>
                 <th className="ga-num">Antes → depois</th>
+                <th className="ga-num">Valor</th>
                 <th>Quem</th>
                 <th>Motivo / venda</th>
               </tr>
             </thead>
             <tbody>
-              {movimentos.map((m) => (
-                <tr key={m.id}>
-                  <td>{dataHora(m.criadoEm)}</td>
-                  <td>{TIPO_MOVIMENTO[m.tipo] ?? m.tipo}</td>
-                  <td className={`ga-num ${Number(m.mlDelta) < 0 ? 'ga-saida' : 'ga-entrada'}`}>
-                    {Number(m.mlDelta) > 0 ? '+' : ''}{Number(m.mlDelta ?? 0).toLocaleString('pt-BR')}
-                  </td>
-                  <td className="ga-num">{ml(m.mlAnterior)} → {ml(m.mlPosterior)}</td>
-                  <td>{m.funcionario ?? '—'}</td>
-                  <td>{m.motivo || (m.idEvento != null ? `Venda nº ${m.idEvento}` : '—')}</td>
-                </tr>
-              ))}
+              {movimentos.map((m) => {
+                const valor = valorDoMovimento(m.tipo, m.custoTotal)
+                return (
+                  <tr key={m.id}>
+                    <td>{dataHora(m.criadoEm)}</td>
+                    <td>{TIPO_MOVIMENTO[m.tipo] ?? m.tipo}</td>
+                    <td className={`ga-num ${Number(m.mlDelta) < 0 ? 'ga-saida' : 'ga-entrada'}`}>
+                      {Number(m.mlDelta) > 0 ? '+' : ''}{Number(m.mlDelta ?? 0).toLocaleString('pt-BR')}
+                    </td>
+                    <td className="ga-num">{ml(m.mlAnterior)} → {ml(m.mlPosterior)}</td>
+                    <td className="ga-num" title={valor.title}>{valor.texto}</td>
+                    <td>{m.funcionario ?? '—'}</td>
+                    <td>{m.motivo || (m.idEvento != null ? `Venda nº ${m.idEvento}` : '—')}</td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>

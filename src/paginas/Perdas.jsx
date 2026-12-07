@@ -18,9 +18,17 @@ import "./Perdas.css";
 //   { tipo: PERDA|AMOSTRA|AJUSTE, quantidade, motivo (obrigatório, ≤ 255) } → 201 MovimentoEstoqueDTO.
 // - PERDA/AMOSTRA: estoque_perdas, quantidade > 0 (baixa). AJUSTE: estoque_ajuste, delta com sinal (≠ 0).
 // - 409: saída maior que o saldo (estoque negativo só pela venda). Nada é gravado.
+// Drink pronto (etapa 5): POST /drinks/{id}/baixas { tipo: PERDA|AMOSTRA, quantidade (nº de drinks, > 0),
+//   motivo (obrigatório, ≤ 255) } (estoque_perdas) → 201 { drink:{idProduto, nome}, tipo, quantidade, motivo,
+//   responsavel:{nome}, criadoEm, ingredientes:[ { produto:{idProduto, nome}, medida: ML|UNIDADES, quantidade,
+//   saldoAnterior, saldoPosterior } ] } (em ML os saldos vêm null). Baixa os ingredientes pela composição
+//   (GET /combos/{id}, usada aqui só para a prévia). 400: sem composição, ingrediente excluído, não é drink;
+//   404; 403; 409: falta ingrediente (a mensagem diz qual e quanto; nada é gravado). A mensagem do back é mostrada.
+//   Drink não tem ajuste (AJUSTE não lista drinks). As linhas em unidades vão para o livro de estoque (Últimos
+//   registros, motivo "Drink <nome> xN: ..."); o ml sai das garrafas (GarrafasAbertas é recarregado).
 // Últimos registros: GET /estoque/movimentos?tipo=... (estoque_historico). Sem essa permissão, a tela mostra
 // só o que foi registrado nesta visita (a partir das respostas 201).
-// Combos e doses não têm saldo próprio (o combo baixa os componentes; a dose, a garrafa) e ficam fora da lista.
+// Combos não têm saldo próprio (baixam os componentes) e ficam fora da lista.
 
 const TIPOS = {
   PERDA: { rotulo: "Perda", botao: "Registrar perda", permissao: "estoque_perdas", exemplo: "Ex.: garrafa quebrou no recebimento" },
@@ -28,7 +36,12 @@ const TIPOS = {
   AJUSTE: { rotulo: "Ajuste", botao: "Ajustar estoque", permissao: "estoque_ajuste", exemplo: "Ex.: contagem do inventário" },
 };
 
-const SEM_SALDO_PROPRIO = ["COMBO", "DRINK"];
+// Fora da lista em todos os tipos. DRINK entra só em PERDA/AMOSTRA (baixa os ingredientes; não tem ajuste).
+const FORA_DA_LISTA = ["COMBO"];
+const ehDrink = (produto) => categoriaDe(produto) === "DRINK";
+
+// "80 ml de Vodka" / "2 un de Gelo".
+const textoMedida = (quantidade, medida, nome) => `${quantidade} ${medida === "ML" ? "ml" : "un"} de ${nome}`;
 
 const LIMITE_RECENTES = 10;
 
@@ -56,6 +69,8 @@ function PerdasPage() {
   const [aviso, setAviso] = useState(null);
   const [registradosAgora, setRegistradosAgora] = useState([]);
   const [versaoRecentes, setVersaoRecentes] = useState(0);
+  // Baixa de drink tira ml das garrafas: muda a key de GarrafasAbertas para ele recarregar.
+  const [versaoGarrafas, setVersaoGarrafas] = useState(0);
 
   // Produtos para escolher (só quem pode registrar precisa). GET /produtos exige produtos_ver.
   useEffect(() => {
@@ -65,7 +80,7 @@ function PerdasPage() {
       .then((resposta) => {
         if (!ativo) return;
         const lista = (Array.isArray(resposta.data) ? resposta.data : [])
-          .filter((p) => p.ativo !== false && !SEM_SALDO_PROPRIO.includes(categoriaDe(p)))
+          .filter((p) => p.ativo !== false && !FORA_DA_LISTA.includes(categoriaDe(p)))
           .sort((a, b) => String(a.nome).localeCompare(String(b.nome), "pt-BR"));
         setProdutos({ versao: versaoProdutos, lista, erro: null });
       })
@@ -101,18 +116,51 @@ function PerdasPage() {
     setVersaoRecentes((v) => v + 1);
   }
 
+  // Resposta do POST /drinks/{id}/baixas. Sem estoque_historico, as linhas em unidades entram em "Registrados agora".
+  function drinkRegistrado(baixa) {
+    setModalTipo(null);
+    const nomeDrink = baixa.drink?.nome ?? "drink";
+    const ingredientes = Array.isArray(baixa.ingredientes) ? baixa.ingredientes : [];
+    const resumo = ingredientes.map((i) => textoMedida(i.quantidade, i.medida, i.produto?.nome ?? "ingrediente")).join(", ");
+    setAviso({
+      tipo: "sucesso",
+      texto: `${rotuloTipoMovimento(baixa.tipo)} registrada: ${nomeDrink} x${baixa.quantidade}${resumo ? ` (${resumo})` : ""}.`,
+    });
+    const motivoGravado = `Drink ${nomeDrink} x${baixa.quantidade}: ${baixa.motivo ?? ""}`;
+    const linhas = ingredientes
+      .filter((i) => i.medida !== "ML")
+      .map((i) => ({
+        id: `drink-${baixa.criadoEm}-${i.produto?.idProduto}`,
+        criadoEm: baixa.criadoEm,
+        produto: i.produto,
+        tipo: baixa.tipo,
+        delta: -Number(i.quantidade ?? 0),
+        saldoAnterior: i.saldoAnterior,
+        saldoPosterior: i.saldoPosterior,
+        motivo: motivoGravado,
+        responsavel: baixa.responsavel,
+      }));
+    if (linhas.length > 0) setRegistradosAgora((atuais) => [...linhas, ...atuais]);
+    setVersaoProdutos((v) => v + 1);
+    setVersaoRecentes((v) => v + 1);
+    setVersaoGarrafas((v) => v + 1);
+  }
+
   return (
     <div className="perdas-container">
       <h1>Perdas</h1>
       <p className="paragrafo">Registre perdas, amostras e ajustes de estoque. Tudo vai para o histórico de estoque.</p>
 
-      {temPermissao("estoque_ver") && <GarrafasAbertas />}
+      {temPermissao("estoque_ver") && <GarrafasAbertas key={versaoGarrafas} />}
 
       <section className="pu-secao" aria-labelledby="pu-titulo">
         <div className="pu-topo">
           <div>
             <h2 id="pu-titulo">Perdas e ajustes de unidades</h2>
-            <p>Garrafas lacradas, latas e outros itens contados em unidades. O ml das garrafas abertas fica acima.</p>
+            <p>
+              Garrafas lacradas, latas e outros itens contados em unidades. Perda ou amostra de drink pronto baixa os
+              ingredientes da composição. O ml das garrafas abertas fica acima.
+            </p>
           </div>
           <div className="pu-botoes">
             {podePerda && (
@@ -159,6 +207,7 @@ function PerdasPage() {
           carregandoProdutos={produtos.versao !== versaoProdutos}
           onFechar={() => setModalTipo(null)}
           onRegistrado={registrado}
+          onDrinkRegistrado={drinkRegistrado}
           onDesatualizado={() => setVersaoProdutos((v) => v + 1)}
         />
       )}
@@ -269,7 +318,16 @@ function TabelaMovimentos({ movimentos }) {
   );
 }
 
-function ModalRegistro({ tipo: tipoInicial, tiposPermitidos, produtos, carregandoProdutos, onFechar, onRegistrado, onDesatualizado }) {
+function ModalRegistro({
+  tipo: tipoInicial,
+  tiposPermitidos,
+  produtos,
+  carregandoProdutos,
+  onFechar,
+  onRegistrado,
+  onDrinkRegistrado,
+  onDesatualizado,
+}) {
   const [tipo, setTipo] = useState(tipoInicial);
   const [busca, setBusca] = useState("");
   const [idProduto, setIdProduto] = useState("");
@@ -278,6 +336,8 @@ function ModalRegistro({ tipo: tipoInicial, tiposPermitidos, produtos, carregand
   const [motivo, setMotivo] = useState("");
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
+  // Composição do drink escolhido (GET /combos/{id}), só para a prévia. id = de qual drink é o resultado.
+  const [composicao, setComposicao] = useState({ id: null, componentes: [], erro: "" });
 
   useEffect(() => {
     const fecharEsc = (evento) => { if (evento.key === "Escape") onFechar(); };
@@ -285,21 +345,72 @@ function ModalRegistro({ tipo: tipoInicial, tiposPermitidos, produtos, carregand
     return () => document.removeEventListener("keydown", fecharEsc);
   }, [onFechar]);
 
+  // AJUSTE não existe para drink: ele só aparece em PERDA/AMOSTRA.
+  const listaDoTipo = tipo === "AJUSTE" ? produtos.lista.filter((p) => !ehDrink(p)) : produtos.lista;
   const termo = busca.trim().toLowerCase();
-  const opcoes = produtos.lista.filter((p) =>
+  const opcoes = listaDoTipo.filter((p) =>
     !termo || String(p.nome).toLowerCase().includes(termo) || String(p.idProduto) === termo.replace("#", ""));
-  const produto = produtos.lista.find((p) => String(p.idProduto) === idProduto) ?? null;
-  const saldo = produto ? Number(produto.qtdUnidade ?? 0) : null;
+  const produto = listaDoTipo.find((p) => String(p.idProduto) === idProduto) ?? null;
+  const drink = produto != null && ehDrink(produto);
+  const saldo = produto && !drink ? Number(produto.qtdUnidade ?? 0) : null;
   const valor = Number(quantidade);
   const quantidadeValida = Number.isInteger(valor) && valor > 0;
   const delta = !quantidadeValida ? null : tipo === "AJUSTE" && sentido === "SOMAR" ? valor : -valor;
   const saldoDepois = saldo != null && delta != null ? saldo + delta : null;
 
+  const idDrink = drink ? produto.idProduto : null;
+  useEffect(() => {
+    if (idDrink == null) return undefined;
+    let ativo = true;
+    api.get(`/combos/${idDrink}`, autenticacao())
+      .then((resposta) => {
+        if (ativo) setComposicao({ id: idDrink, componentes: resposta.data?.componentes ?? [], erro: "" });
+      })
+      .catch((falha) => {
+        console.error(falha);
+        if (ativo) {
+          setComposicao({
+            id: idDrink,
+            componentes: [],
+            erro: falha.response?.data?.message || "Não foi possível carregar a composição do drink para a prévia.",
+          });
+        }
+      });
+    return () => { ativo = false };
+  }, [idDrink]);
+
+  const carregandoComposicao = drink && composicao.id !== idDrink;
+  const semComposicao = drink && !carregandoComposicao && !composicao.erro && composicao.componentes.length === 0;
+  // Prévia da baixa do drink: total por ingrediente (quantidade digitada, ou 1 drink enquanto vazia). Em unidades,
+  // saldo atual → depois quando o ingrediente está na lista. Só informa: o back é quem recusa (409).
+  const drinksNaPrevia = quantidadeValida ? valor : 1;
+  const previaDrink = drink && !carregandoComposicao
+    ? composicao.componentes.map((c) => {
+        const emMl = c.quantidadeMl != null;
+        const total = (emMl ? Number(c.quantidadeMl) : Number(c.quantidade)) * drinksNaPrevia;
+        const naLista = emMl ? null : produtos.lista.find((p) => p.idProduto === c.idProduto);
+        const saldoIngrediente = naLista ? Number(naLista.qtdUnidade ?? 0) : null;
+        return {
+          chave: c.idProduto,
+          texto: textoMedida(total, emMl ? "ML" : "UNIDADES", c.nome),
+          saldo: saldoIngrediente,
+          depois: saldoIngrediente != null ? saldoIngrediente - total : null,
+        };
+      })
+    : [];
+  const ingredienteNegativo = previaDrink.some((l) => l.depois != null && l.depois < 0);
+
+  function trocarTipo(codigo) {
+    setTipo(codigo);
+    setErro("");
+    if (codigo === "AJUSTE" && produto && ehDrink(produto)) setIdProduto("");
+  }
+
   async function registrar(evento) {
     evento.preventDefault();
     if (!produto) return setErro("Escolha o produto.");
     if (!quantidadeValida) return setErro("Informe a quantidade (número inteiro maior que zero).");
-    if (delta < 0 && saldoDepois < 0) {
+    if (!drink && delta < 0 && saldoDepois < 0) {
       return setErro(`O saldo de ${produto.nome} é ${saldo}. Uma saída não pode deixar o estoque negativo.`);
     }
     if (!motivo.trim()) return setErro("Informe o motivo.");
@@ -307,6 +418,15 @@ function ModalRegistro({ tipo: tipoInicial, tiposPermitidos, produtos, carregand
     setEnviando(true);
     setErro("");
     try {
+      if (drink) {
+        const resposta = await api.post(
+          `/drinks/${produto.idProduto}/baixas`,
+          { tipo, quantidade: valor, motivo: motivo.trim() },
+          autenticacao()
+        );
+        onDrinkRegistrado(resposta.data);
+        return;
+      }
       const resposta = await api.post(
         `/produtos/${produto.idProduto}/movimentos`,
         { tipo, quantidade: tipo === "AJUSTE" ? delta : valor, motivo: motivo.trim() },
@@ -338,7 +458,7 @@ function ModalRegistro({ tipo: tipoInicial, tiposPermitidos, produtos, carregand
             <legend>Tipo</legend>
             {tiposPermitidos.map((codigo) => (
               <label key={codigo}>
-                <input type="radio" name="pu-tipo" checked={tipo === codigo} onChange={() => { setTipo(codigo); setErro(""); }} />
+                <input type="radio" name="pu-tipo" checked={tipo === codigo} onChange={() => trocarTipo(codigo)} />
                 {TIPOS[codigo].rotulo}
               </label>
             ))}
@@ -361,12 +481,10 @@ function ModalRegistro({ tipo: tipoInicial, tiposPermitidos, produtos, carregand
                 <option value="">{opcoes.length === 0 ? "Nenhum produto encontrado" : "Escolha o produto…"}</option>
                 {/* Mantém o escolhido visível mesmo se o filtro o esconder. */}
                 {produto && !opcoes.includes(produto) && (
-                  <option value={produto.idProduto}>{produto.nome} · saldo {produto.qtdUnidade ?? 0}</option>
+                  <option value={produto.idProduto}>{rotuloOpcao(produto)}</option>
                 )}
                 {opcoes.map((p) => (
-                  <option key={p.idProduto} value={p.idProduto}>
-                    {p.nome} · {rotuloCategoria(categoriaDe(p))} · saldo {p.qtdUnidade ?? 0}
-                  </option>
+                  <option key={p.idProduto} value={p.idProduto}>{rotuloOpcao(p)}</option>
                 ))}
               </select>
             </>
@@ -388,23 +506,53 @@ function ModalRegistro({ tipo: tipoInicial, tiposPermitidos, produtos, carregand
         )}
 
         <label className="pu-campo">
-          Quantidade (unidades)
+          {drink ? "Quantidade (drinks)" : "Quantidade (unidades)"}
           <input
             type="number"
             min="1"
             step="1"
             inputMode="numeric"
-            max={delta != null && delta < 0 && saldo != null && saldo > 0 ? saldo : undefined}
+            max={!drink && delta != null && delta < 0 && saldo != null && saldo > 0 ? saldo : undefined}
             value={quantidade}
             onChange={(e) => setQuantidade(e.target.value)}
             required
           />
         </label>
 
-        {produto && (
+        {produto && !drink && (
           <p className={`pu-previa${saldoDepois != null && saldoDepois < 0 && delta < 0 ? " pu-previa-erro" : ""}`}>
             Saldo atual: <strong>{saldo}</strong>
             {saldoDepois != null && <> → depois: <strong>{saldoDepois}</strong></>}
+          </p>
+        )}
+
+        {drink && carregandoComposicao && <p className="pu-info">Carregando a composição…</p>}
+        {drink && composicao.erro && !carregandoComposicao && <p className="pu-aviso pu-erro" role="alert">{composicao.erro}</p>}
+        {semComposicao && (
+          <p className="pu-aviso pu-erro" role="alert">
+            Este drink não tem composição. Monte a composição em Produtos para registrar a perda.
+          </p>
+        )}
+        {previaDrink.length > 0 && (
+          <p className="pu-previa">
+            {quantidadeValida ? "Vai baixar: " : "Por drink: "}
+            {previaDrink.map((linha, indice) => (
+              <span key={linha.chave}>
+                {indice > 0 && " · "}
+                {linha.texto}
+                {linha.saldo != null && (
+                  <>
+                    {" "}(saldo {linha.saldo} →{" "}
+                    <strong className={linha.depois < 0 ? "texto-perigo" : undefined}>{linha.depois}</strong>)
+                  </>
+                )}
+              </span>
+            ))}
+          </p>
+        )}
+        {ingredienteNegativo && (
+          <p className="pu-aviso pu-erro" role="status">
+            Algum ingrediente em unidades ficaria negativo. O registro será recusado se faltar ingrediente.
           </p>
         )}
 
@@ -425,7 +573,11 @@ function ModalRegistro({ tipo: tipoInicial, tiposPermitidos, produtos, carregand
 
         <div className="modal-botoes">
           <button type="button" onClick={onFechar}>Cancelar</button>
-          <button type="submit" className="btn-salvar" disabled={enviando || Boolean(produtos.erro)}>
+          <button
+            type="submit"
+            className="btn-salvar"
+            disabled={enviando || Boolean(produtos.erro) || semComposicao || carregandoComposicao}
+          >
             {enviando ? "Registrando…" : "Registrar"}
           </button>
         </div>
@@ -433,6 +585,13 @@ function ModalRegistro({ tipo: tipoInicial, tiposPermitidos, produtos, carregand
     </div>,
     document.body
   );
+}
+
+// Drink não tem saldo: mostra a categoria e o que a baixa faz.
+function rotuloOpcao(produto) {
+  const categoria = rotuloCategoria(categoriaDe(produto));
+  if (ehDrink(produto)) return `${produto.nome} · ${categoria} · baixa os ingredientes`;
+  return `${produto.nome} · ${categoria} · saldo ${produto.qtdUnidade ?? 0}`;
 }
 
 export default PerdasPage;

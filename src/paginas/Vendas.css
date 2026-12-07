@@ -993,6 +993,44 @@ td {
   font-variant-numeric: tabular-nums;
 }
 
+/* Quantidade digitável no carrinho (sem as setas do navegador: os botões −/+ já fazem isso). */
+.pdv-qtd-input {
+  width: 44px;
+  min-height: 28px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 var(--espaco-1);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-campo);
+  background: var(--cor-superficie-2);
+  color: var(--cor-texto);
+  font: inherit;
+  font-weight: 700;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.pdv-qtd-input::-webkit-outer-spin-button,
+.pdv-qtd-input::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+
+.pdv-qtd-input:focus-visible {
+  outline: 2px solid var(--cor-marca);
+  outline-offset: 1px;
+  border-color: var(--cor-marca);
+}
+
+/* Aviso de saldo no item do carrinho: só informa, nunca impede a venda. */
+.pdv-aviso-saldo {
+  display: block;
+  margin-top: 2px;
+  color: var(--cor-alerta);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
 .pdv-carrinho-subtotal {
   text-align: right;
   font-variant-numeric: tabular-nums;

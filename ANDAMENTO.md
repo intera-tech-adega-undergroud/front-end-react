@@ -32,7 +32,8 @@
 | Tarefa 21 — "Itens vendidos" líquido, PDV sem rolagem aninhada, erro do back (total zero) junto ao Finalizar | pronto ("Mais vendidos" líquido depende do back) | pendente (dev) |
 | Tarefa 22 — dose com garrafa de origem no cadastro, rótulos Dose/Drink, PDV redesenhado (cartões + carrinho lateral) | pronto (gravar `idProdutoPai` depende do back) | pendente (dev) |
 | Etapa 4 — drink sem estoque próprio, composição em ml ou unidades, disponibilidade do drink no PDV | pronto (não testado no navegador) | 796a66e |
-| Etapa 5 — perda e amostra de drink pronto em Perdas (POST /drinks/{id}/baixas) | pronto (não testado no navegador) | pendente (dev) |
+| Etapa 5 — perda e amostra de drink pronto em Perdas (POST /drinks/{id}/baixas) | pronto (não testado no navegador) | 65319f9 |
+| PDV — estoque negativo permitido (aviso no carrinho em vez de bloqueio) e quantidade digitável | pronto (não testado no navegador) | pendente (dev) |
 
 ## Tarefa 4
 
@@ -87,6 +88,15 @@ envia e mostra a resposta ou a mensagem do back. Nenhuma mudança no front foi n
   são compartilhados pelo cancelamento e pela devolução. O `CancelarVenda` não controla mais a própria
   abertura; quem controla é o `DetalheVenda`.
 - `HistoricoVendas.jsx`: `DetalheVenda` com `key={idDetalhe}`, para zerar o estado ao abrir outra venda.
+
+## PDV (07/12/2026) — estoque negativo permitido e quantidade digitável: PRONTO
+
+- `adicionarAoCarrinho`/`alterarQuantidade` não checam mais `produto.estoque` (campo que o back nem manda; os testes
+  nunca disparavam). Continua o bloqueio do drink sem composição e do caixa fechado.
+- Item do carrinho: aviso discreto "Saldo ficará negativo: X → Y" quando a quantidade passa do disponível (saldo;
+  dose por `dosesDisponiveis`; drink por `drinksDisponiveis`; combo sem aviso). Não impede finalizar.
+- Quantidade digitável (input entre −/+): inteiro >= 1 aplica na hora; vazio/0/inválido volta à última válida no
+  blur/Enter. Só o remover e o "−" chegando a 0 tiram o item.
 
 ## Etapa 5 (07/12/2026) — perda e amostra de drink pronto: PRONTO
 

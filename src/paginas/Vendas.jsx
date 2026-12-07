@@ -185,6 +185,8 @@ function VendasPage() {
   const [carrinho, setCarrinho] = useState(carrinhoSalvo);
   // { [idProduto]: aviso } dos itens recusados pelo back na última finalização (D-N).
   const [itensBloqueados, setItensBloqueados] = useState({});
+  // { [idProduto]: texto } da quantidade sendo digitada no carrinho.
+  const [rascunhoQtd, setRascunhoQtd] = useState({});
   const [formaPagamento, setFormaPagamento] = useState("PIX");
   const [divisaoAtiva, setDivisaoAtiva] = useState(false);
   const [pagamentosDivididos, setPagamentosDivididos] = useState([]);
@@ -507,50 +509,72 @@ function VendasPage() {
       setTimeout(() => setMensagem(""), 3000);
       return;
     }
+    // Estoque negativo é permitido (a venda nunca é bloqueada por saldo): só o carrinho avisa (avisoSaldo).
     const itemExistente = carrinho.find(item => item.idProduto === produto.idProduto);
 
     if (itemExistente) {
-      if (itemExistente.quantidade >= produto.estoque) {
-        setMensagem(`Estoque insuficiente para ${produto.nome}!`);
-        setTimeout(() => setMensagem(""), 3000);
-        return;
-      }
       const novoCarrinho = carrinho.map(item =>
         item.idProduto === produto.idProduto ? { ...item, quantidade: item.quantidade + 1 } : item
       );
       setCarrinho(novoCarrinho);
     } else {
-      if (produto.estoque <= 0) {
-        setMensagem(`${produto.nome} está sem estoque!`);
-        setTimeout(() => setMensagem(""), 3000);
-        return;
-      }
       setCarrinho([...carrinho, { ...produto, quantidade: 1 }]);
     }
     setMensagem("");
   }
 
   // --- ALTERAR QUANTIDADE NO CARRINHO ---
+  // Sem limite por saldo. Chegando a 0 pelo "−", remove do carrinho.
   function alterarQuantidade(id, delta) {
-    const novoCarrinho = carrinho.map(item => {
-      if (item.idProduto === id) {
-        const novaQtd = item.quantidade + delta;
-        if (novaQtd > item.estoque) {
-          setMensagem(`Limite de estoque atingido para ${item.nome}!`);
-          setTimeout(() => setMensagem(""), 3000);
-          return item;
-        }
-        return { ...item, quantidade: novaQtd };
-      }
-      return item;
-    }).filter(item => item.quantidade > 0); // Se chegar a 0, remove do carrinho
+    const novoCarrinho = carrinho.map(item =>
+      item.idProduto === id ? { ...item, quantidade: item.quantidade + delta } : item
+    ).filter(item => item.quantidade > 0);
 
     setCarrinho(novoCarrinho);
+    descartarRascunho(id);
+  }
+
+  // Quantidade digitada no carrinho: o texto fica em rascunho enquanto se digita; inteiro >= 1 já vale para o
+  // carrinho. Vazio/0/inválido nunca remove o item: ao sair do campo (ou Enter) volta para a última válida.
+  function digitarQuantidade(id, texto) {
+    setRascunhoQtd((atuais) => ({ ...atuais, [id]: texto }));
+    if (/^\d+$/.test(texto.trim()) && Number(texto) >= 1) {
+      const quantidade = Number(texto);
+      setCarrinho((atual) => atual.map((item) => (item.idProduto === id ? { ...item, quantidade } : item)));
+    }
+  }
+
+  function descartarRascunho(id) {
+    setRascunhoQtd((atuais) => {
+      if (!(id in atuais)) return atuais;
+      const resto = { ...atuais };
+      delete resto[id];
+      return resto;
+    });
+  }
+
+  // Disponível para o item do carrinho, pela mesma regra dos cartões (saldo; doses e drinks pela disponibilidade).
+  // null quando não há como calcular (combo, dose/drink sem a consulta de garrafas ou composição).
+  function disponivelDe(item) {
+    const produto = produtosPorId.get(item.idProduto) ?? item
+    const categoria = categoriaDe(produto)
+    if (categoria === "DRINK") return infoDrink(produto)?.disponiveis ?? null
+    if (categoria === "BEBIDA_FRACIONADA") return dosesDisponiveis(produto, produtosPorId, mlAberto)
+    if (SEM_SALDO_PROPRIO.includes(categoria)) return null
+    return Number(produto.qtdUnidade ?? 0)
+  }
+
+  // Aviso discreto (não impede finalizar): a quantidade pedida passa do saldo.
+  function avisoSaldo(item) {
+    const disponivel = disponivelDe(item)
+    if (disponivel == null || item.quantidade <= disponivel) return null
+    return `Saldo ficará negativo: ${disponivel} → ${disponivel - item.quantidade}`
   }
 
   // --- REMOVER ITEM ---
   function removerDoCarrinho(id) {
     setCarrinho(carrinho.filter(item => item.idProduto !== id));
+    descartarRascunho(id);
     setItensBloqueados((atuais) => {
       const resto = { ...atuais };
       delete resto[id];
@@ -1008,6 +1032,7 @@ function VendasPage() {
                         {itensBloqueados[item.idProduto] && (
                           <small className="aviso-item-bloqueado" role="alert">{itensBloqueados[item.idProduto]}</small>
                         )}
+                        {avisoSaldo(item) && <small className="pdv-aviso-saldo">{avisoSaldo(item)}</small>}
                       </span>
                       <span className="pdv-qtd" role="group" aria-label={`Quantidade de ${item.nome}`}>
                         <button
@@ -1018,7 +1043,24 @@ function VendasPage() {
                         >
                           <Minus size={14} aria-hidden="true" />
                         </button>
-                        <span className="pdv-qtd-valor">{item.quantidade}</span>
+                        <input
+                          type="number"
+                          min="1"
+                          step="1"
+                          inputMode="numeric"
+                          className="pdv-qtd-valor pdv-qtd-input"
+                          aria-label={`Quantidade de ${item.nome}`}
+                          value={rascunhoQtd[item.idProduto] ?? String(item.quantidade)}
+                          onFocus={(e) => e.target.select()}
+                          onChange={(e) => digitarQuantidade(item.idProduto, e.target.value)}
+                          onBlur={() => descartarRascunho(item.idProduto)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              e.preventDefault()
+                              descartarRascunho(item.idProduto)
+                            }
+                          }}
+                        />
                         <button
                           type="button"
                           className="btn-icone pdv-qtd-botao"

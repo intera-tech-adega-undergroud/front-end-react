@@ -3,9 +3,8 @@ import { Camera } from 'lucide-react';
 import { usuarioLogado } from '../utils/sessao';
 import './Perfil.css';
 
-// Nome e cargo do usuário logado (mesma fonte do Header). Sem cargo real, o campo "Função" não aparece.
+// Nome do usuário logado (mesma fonte do Header). Não há campo "Função": o banco não tem cargo.
 function PerfilPage({ avatarSrc }) {
-  const [{ cargo }] = useState(usuarioLogado);
   const [nome, setNome] = useState(() => usuarioLogado().nome);
   const [avatar, setAvatar] = useState(avatarSrc || '');
   const [senhaAtual, setSenhaAtual] = useState('');
@@ -51,12 +50,6 @@ function PerfilPage({ avatarSrc }) {
               Nome
               <input type="text" value={nome} onChange={e => setNome(e.target.value)} />
             </label>
-            {cargo && (
-              <label className="campo">
-                Função
-                <input type="text" value={cargo} disabled />
-              </label>
-            )}
           </fieldset>
 
           <fieldset className="perfil-secao">

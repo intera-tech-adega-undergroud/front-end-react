@@ -1,16 +1,14 @@
-name: CI-CD Frontend
+name: Frontend CI-CD
 on:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
-  id-token: write
-concurrency:
-  group: adega-frontend-production
-  cancel-in-progress: true
 jobs:
-  build-push-deploy:
+  build-test-publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,45 +16,46 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: Lint and build validation
-        run: |
-          npm ci
-          npm run lint
-          npm run build
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - run: npm ci
+      - run: npm run lint --if-present
+      - run: npm test --if-present
+      - run: npm run build
+      - name: Login no Docker Hub
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Build and push
+      - name: Build e publicar imagem
+        if: github.event_name != 'pull_request'
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ./Dockerfile
+          file: Dockerfile
           push: true
-          build-args: VITE_API_URL=/api
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/adega-frontend:${{ github.sha }}
             ${{ secrets.DOCKERHUB_USERNAME }}/adega-frontend:latest
-      - name: AWS OIDC
-        uses: aws-actions/configure-aws-credentials@v6
-        with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION }}
-      - name: Deploy to both frontend EC2s via SSM
+            ${{ secrets.DOCKERHUB_USERNAME }}/adega-frontend:${{ github.sha }}
+          build-args: VITE_API_URL=/api
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build-test-publish
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: frontend1
+            instance: Frontend 1
+          - runner: frontend2
+            instance: Frontend 2
+    runs-on: [self-hosted, linux, x64, "${{ matrix.runner }}"]
+    steps:
+      - name: Atualizar container nesta instancia
         env:
           IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/adega-frontend:${{ github.sha }}
-          SECRET_ARN: ${{ vars.ADEGA_SECRET_ARN }}
-          REGION: ${{ vars.AWS_REGION }}
         run: |
           set -euo pipefail
-          CMD="SECRET=\$(aws secretsmanager get-secret-value --region '$REGION' --secret-id '$SECRET_ARN' --query SecretString --output text); USER=\$(echo \"\$SECRET\" | jq -r .DOCKERHUB_USERNAME); TOKEN=\$(echo \"\$SECRET\" | jq -r .DOCKERHUB_TOKEN); echo \"\$TOKEN\" | docker login -u \"\$USER\" --password-stdin; docker pull '$IMAGE'; docker rm -f adega-frontend || true; docker run -d --name adega-frontend --restart unless-stopped -p 80:80 '$IMAGE'"
-          PARAMS=$(jq -n --arg c "$CMD" '{commands:[$c]}')
-          ID=$(aws ssm send-command --document-name AWS-RunShellScript --targets "Key=tag:Project,Values=adega-underground" "Key=tag:Role,Values=Frontend" --parameters "$PARAMS" --comment "Deploy frontend $GITHUB_SHA" --query 'Command.CommandId' --output text)
-          for i in $(seq 1 60); do
-            STATUS=$(aws ssm list-command-invocations --command-id "$ID" --details --query 'CommandInvocations[].Status' --output text)
-            [[ "$STATUS" == *Failed* || "$STATUS" == *Cancelled* || "$STATUS" == *TimedOut* ]] && { aws ssm list-command-invocations --command-id "$ID" --details; exit 1; }
-            [[ -n "$STATUS" && "$STATUS" != *InProgress* && "$STATUS" != *Pending* && "$STATUS" != *Delayed* ]] && break
-            sleep 5
-          done
-          aws ssm list-command-invocations --command-id "$ID" --details
+          docker pull "$IMAGE"
+          docker rm -f adega-frontend || true
+          docker run -d --name adega-frontend --restart unless-stopped \
+            -p 127.0.0.1:8081:80 "$IMAGE"

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import "../paginas/Colaboradores.css";
 import api from "../services/api";
+import ListaColaboradores from "../componentes/ListaColaboradores.jsx";
 
 function EmployeesPage() {
 
@@ -17,6 +18,7 @@ function EmployeesPage() {
   const [enviando, setEnviando] = useState(false);
 
   const [email, setEmail] = useState("");
+  const [versaoLista, setVersaoLista] = useState(0);
   const [erroEmail, setErroEmail] = useState("");
 
   const todasPermissoes = [
@@ -185,6 +187,7 @@ function EmployeesPage() {
     setEmail("");
     setSenha("");
     setPermissoes([]);
+    setVersaoLista((v) => v + 1);
 
     setMostrarSucesso(true);
 
@@ -447,6 +450,8 @@ function EmployeesPage() {
         </div>
 
       </form>
+
+      <ListaColaboradores versao={versaoLista} />
     </section>
   );
 }

@@ -77,6 +77,18 @@ function SystemLayout({ onLogout, nomeUsuario, cargoUsuario, avatarUsuario }) {
           </NavLink>
           )}
 
+          {temPermissao('vendas_historico') && (
+          <NavLink
+            className={({ isActive }) => isActive ? 'link active' : 'link'}
+            to="/historico-vendas"
+          >
+            <span className="nav-icon">
+            <img src={iconMoney} alt="Ícone de histórico de vendas" />
+            </span>
+              Histórico de vendas
+          </NavLink>
+          )}
+
           <hr />
           
           {temPermissao('usuarios_criar') && (

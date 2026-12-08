@@ -1,0 +1,65 @@
+.historico-vendas {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.historico-cabecalho h1 {
+  margin: 0;
+}
+
+.historico-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.historico-filtros label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.historico-filtros button,
+.historico-carregar-mais {
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+.historico-filtros button:disabled,
+.historico-carregar-mais:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.historico-erro {
+  color: #b00020;
+  margin: 0;
+}
+
+.historico-tabela-wrapper {
+  overflow-x: auto;
+}
+
+.historico-tabela {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.historico-tabela th,
+.historico-tabela td {
+  padding: 8px 10px;
+  border-bottom: 1px solid #e0e0e0;
+  text-align: left;
+}
+
+.historico-vazio {
+  text-align: center;
+  color: #777;
+}
+
+.historico-carregar-mais {
+  align-self: center;
+}

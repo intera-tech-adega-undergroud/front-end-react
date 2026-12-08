@@ -640,7 +640,7 @@ td {
   .vendas-page-header p {
     max-width: 230px;
     line-height: 1.4;
-    
+
   }
 
   .nova-venda-status {
@@ -656,4 +656,758 @@ td {
   .input-recebido {
     width: 100%;
   }
+}
+
+.vendas-container .pdv-filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.vendas-container .pdv-campo-busca,
+.vendas-container .pdv-campo-categoria {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.vendas-container .pdv-campo-busca {
+  flex: 1 1 220px;
+}
+
+.vendas-container .pdv-campo-categoria {
+  flex: 1 1 180px;
+}
+
+.vendas-container .pdv-filtros label {
+  color: #c5cbd3;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.vendas-container .pdv-filtros input,
+.vendas-container .pdv-filtros select {
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.vendas-container .pdv-campo-categoria select {
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid #39414b;
+  border-radius: 10px;
+  background-color: #101419;
+  color: #f3f5f6;
+  color-scheme: dark;
+  font-size: 14px;
+}
+
+.vendas-container .pdv-filtros input:focus,
+.vendas-container .pdv-filtros select:focus {
+  outline: 2px solid #4ade80;
+  outline-offset: 2px;
+}
+
+.vendas-container .pdv-resultado-busca {
+  margin: 0;
+  color: #aab4c0;
+  font-size: 13px;
+}
+
+.vendas-container .pdv-codigo-produto {
+  display: block;
+  margin-top: 5px;
+  color: #aab4c0;
+  font-size: 12px;
+}
+
+.pdv-caixa {
+  flex-shrink: 0;
+  padding: 16px;
+  margin-bottom: 16px;
+  border: 1px solid #39414b;
+  border-radius: 10px;
+  background: #191d23;
+}
+
+.pdv-caixa-identificacao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 32px;
+}
+
+.pdv-caixa-identificacao>div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pdv-caixa-identificacao>div>span {
+  color: #aab4c0;
+  font-size: 12px;
+}
+
+.pdv-caixa-identificacao strong {
+  color: #f3f5f6;
+  font-size: 15px;
+}
+
+.pdv-caixa-status {
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+}
+
+.pdv-caixa-status.aberto {
+  background: #153c28;
+  color: #86efac;
+}
+
+.pdv-caixa-status.fechado {
+  background: #3d2b16;
+  color: #fde68a;
+}
+
+.pdv-caixa-fundo {
+  margin: 12px 0 0;
+  color: #c5cbd3;
+  font-size: 13px;
+}
+
+.pdv-caixa-abertura {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.pdv-caixa-abertura label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #c5cbd3;
+  font-size: 13px;
+}
+
+.pdv-caixa-abertura input {
+  width: 180px;
+  padding: 10px;
+  border: 1px solid #39414b;
+  border-radius: 8px;
+  background: #101419;
+  color: white;
+}
+
+.pdv-caixa-abertura button {
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #4fd16b;
+  color: #052e16;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.pdv-caixa-erro {
+  margin: 12px 0 0;
+  color: #fca5a5;
+  font-size: 13px;
+}
+
+.pdv-caixa-resumo {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #39414b;
+}
+
+.pdv-caixa-resumo summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  color: #c5cbd3;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pdv-caixa-resumo summary strong {
+  color: #86efac;
+}
+
+.pdv-caixa-totais {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.pdv-caixa-totais>div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px;
+  border-radius: 8px;
+  background: #101419;
+}
+
+.pdv-caixa-totais span {
+  color: #aab4c0;
+  font-size: 12px;
+}
+
+.pdv-caixa-totais strong {
+  color: #f3f5f6;
+  font-size: 15px;
+}
+
+.pdv-sangria {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid #343a40;
+}
+
+.pdv-sangria summary {
+  cursor: pointer;
+  color: #4ade80;
+}
+
+.pdv-sangria-campos {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 12px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.pdv-sangria-campos p {
+  margin: 0;
+}
+
+.pdv-sangria-campos label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pdv-sangria-campos input {
+  padding: 10px;
+  border: 1px solid #454b54;
+  border-radius: 8px;
+  background: #101318;
+  color: #fff;
+}
+
+.pdv-sangria-campos button {
+  align-self: flex-start;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #4ade80;
+  color: #102218;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pdv-sangria-campos button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pdv-responsavel-venda {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 0 20px;
+}
+
+.pdv-responsavel-venda label {
+  font-weight: 600;
+}
+
+.pdv-responsavel-venda select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #454b54;
+  border-radius: 8px;
+  background: #101318;
+  color: #fff;
+}
+
+.pdv-responsavel-venda select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pdv-responsavel-venda small,
+.pdv-responsavel-venda p {
+  color: #b6bec8;
+}
+
+.pdv-responsavel-venda p {
+  margin: 4px 0 0;
+}
+
+/* Organização principal do PDV */
+
+.vendas-container {
+  box-sizing: border-box;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+  gap: 16px;
+  color-scheme: dark;
+}
+
+.vendas-container .vendas-page-header {
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+.vendas-container .pdv-grid {
+  display: block;
+  flex: initial;
+  min-height: 0;
+}
+
+.vendas-container .produtos-venda-section {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 16px;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.vendas-container .busca-produtos,
+.vendas-container .carrinho-items {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 12px;
+  height: auto;
+  min-height: 460px;
+  max-height: none;
+  padding: 18px;
+  border: 1px solid #30363e;
+  border-radius: 12px;
+  background: #191d23;
+  overflow: visible;
+}
+
+.vendas-container .busca-produtos .pdv-filtros {
+  display: grid;
+  grid-template-columns:
+    minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: end;
+}
+
+.vendas-container .produtos-venda-heading span {
+  color: #aab4c0;
+  font-size: 12px;
+}
+
+/* Identificação compacta do caixa */
+
+.vendas-container .pdv-barra-caixa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid #30363e;
+  border-radius: 10px;
+  background: #191d23;
+}
+
+.vendas-container .pdv-barra-caixa>div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vendas-container .pdv-barra-caixa span {
+  color: #aab4c0;
+  font-size: 12px;
+}
+
+.vendas-container .pdv-barra-caixa button {
+  padding: 9px 12px;
+  border: 1px solid #36764d;
+  border-radius: 7px;
+  background: #153c28;
+  color: #86efac;
+  cursor: pointer;
+}
+
+/* Responsável sem informações repetidas */
+
+.vendas-container .pdv-responsavel-venda {
+  margin: 0;
+  gap: 6px;
+  font-size: 13px;
+}
+
+/* Tabelas */
+
+.vendas-container .tabela-busca,
+.vendas-container .carrinho-items table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.vendas-container th,
+.vendas-container td {
+  box-sizing: border-box;
+  padding: 10px 8px;
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+
+.vendas-container .tabela-busca th:first-child {
+  width: 46%;
+}
+
+.vendas-container .carrinho-items th:nth-child(2) {
+  width: 110px;
+}
+
+.vendas-container .carrinho-items th:nth-child(3) {
+  width: 100px;
+}
+
+.vendas-container .carrinho-items th:nth-child(4) {
+  width: 60px;
+}
+
+.vendas-container .carrinho-items td.qtd-controls {
+  display: table-cell;
+  white-space: nowrap;
+}
+
+.vendas-container .qtd-controls button {
+  padding: 5px 8px;
+}
+
+.vendas-container .qtd-controls span {
+  display: inline-block;
+  min-width: 24px;
+  text-align: center;
+}
+
+.vendas-container .carrinho-vazio {
+  flex: 1;
+  min-height: 180px;
+}
+
+/* Paginação */
+
+.vendas-container .pdv-paginacao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 12px;
+}
+
+.vendas-container .pdv-paginacao span {
+  color: #aab4c0;
+  font-size: 12px;
+}
+
+.vendas-container .pdv-paginacao button {
+  padding: 7px 10px;
+  border: 1px solid #39414b;
+  border-radius: 6px;
+  background: #252b33;
+  color: #fff;
+  cursor: pointer;
+}
+
+/* Total e acesso ao pagamento */
+
+.vendas-container .itens-carrinho-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 20px;
+  margin: 0;
+  padding: 14px 18px;
+  border: 1px solid #39414b;
+  border-radius: 10px;
+  background: #191d23;
+}
+
+.vendas-container .pdv-total-visivel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.vendas-container .pdv-total-visivel span {
+  color: #aab4c0;
+  font-size: 12px;
+}
+
+.vendas-container .pdv-total-visivel strong {
+  color: #4ade80;
+  font-size: 26px;
+}
+
+/* Janelas do caixa e pagamento */
+
+.vendas-container .pdv-dialogo {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  align-self: auto;
+  width: min(720px, calc(100vw - 32px));
+  height: auto;
+  min-height: 0;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 20px;
+  border: 1px solid #454b54;
+  border-radius: 14px;
+  background: #191d23;
+  color: #fff;
+  color-scheme: dark;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #505966 #191d23;
+}
+
+.vendas-container .pdv-dialogo:not([open]) {
+  display: none;
+}
+
+.vendas-container .pdv-dialogo-pagamento[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vendas-container .pdv-dialogo::backdrop {
+  background: rgba(0, 0, 0, 0.75);
+}
+
+.vendas-container .pdv-dialogo-cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.vendas-container .pdv-dialogo-cabecalho h2 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.vendas-container .pdv-dialogo-cabecalho button {
+  padding: 8px 10px;
+  border: 1px solid #454b54;
+  border-radius: 7px;
+  background: #252b33;
+  color: #fff;
+  cursor: pointer;
+}
+
+.vendas-container .pdv-dialogo-caixa .pdv-caixa {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.vendas-container .pdv-dialogo .total-final {
+  padding: 10px 0;
+}
+
+.vendas-container .pdv-dialogo .select-pagamento {
+  min-height: 44px;
+}
+
+.vendas-container .pdv-ultima-venda {
+  padding-top: 12px;
+  border-top: 1px solid #39414b;
+  color: #b6bec8;
+  font-size: 13px;
+}
+
+.vendas-container .pdv-ultima-venda summary {
+  cursor: pointer;
+  color: #86efac;
+}
+
+.vendas-container button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Telas menores */
+
+@media (max-width: 1100px) {
+  .vendas-container .produtos-venda-section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vendas-container .busca-produtos,
+  .vendas-container .carrinho-items {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .vendas-container .busca-produtos .pdv-filtros {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vendas-container .itens-carrinho-footer {
+    grid-template-columns: 1fr auto;
+    gap: 12px;
+  }
+
+  .vendas-container .itens-carrinho-footer>span {
+    display: none;
+  }
+
+  .vendas-container .itens-carrinho-footer .btn-finalizar {
+    padding: 12px;
+    font-size: 14px;
+  }
+
+  .vendas-container .pdv-total-visivel strong {
+    font-size: 22px;
+  }
+}
+
+/* Ajuste do layout geral somente na tela de vendas */
+
+html:has(.vendas-container) {
+  background: #0f1115;
+  color-scheme: dark;
+}
+
+body:has(.vendas-container),
+.app-layout:has(.vendas-container) {
+  background: #0f1115;
+}
+
+.app-layout:has(.vendas-container) .page-content {
+  min-width: 0;
+  min-height: 100dvh;
+  padding: 0;
+  gap: 0;
+  background: #0f1115;
+}
+
+/* O cabeçalho passa a ocupar seu espaço no layout */
+
+.app-layout:has(.vendas-container) .app-header {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  height: 62px;
+  flex: 0 0 62px;
+}
+
+.app-layout:has(.vendas-container) .page-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  background: #0f1115;
+}
+
+/* Reduz os espaços da tela de atendimento */
+
+.app-layout .vendas-container {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  padding: 16px;
+  gap: 12px;
+}
+
+.vendas-container .vendas-page-header h1 {
+  font-size: 22px;
+}
+
+.vendas-container .vendas-page-header p {
+  font-size: 13px;
+}
+
+.vendas-container .busca-produtos,
+.vendas-container .carrinho-items {
+  min-height: 0;
+  padding: 14px;
+  gap: 10px;
+}
+
+.vendas-container .busca-produtos .pdv-filtros {
+  margin: 0;
+}
+
+.vendas-container th,
+.vendas-container td {
+  padding: 8px;
+}
+
+.vendas-container .itens-carrinho-footer {
+  padding: 10px 14px;
+}
+
+.pdv-historico {
+  margin-top: 24px;
+  padding: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+}
+
+.pdv-historico h2 {
+  margin: 0 0 16px;
+  font-size: 18px;
+}
+
+.pdv-historico-tabela {
+  overflow-x: auto;
+}
+
+.pdv-historico table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.pdv-historico th,
+.pdv-historico td {
+  padding: 12px;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.pdv-historico th:last-child,
+.pdv-historico td:last-child {
+  text-align: right;
+  white-space: nowrap;
 }

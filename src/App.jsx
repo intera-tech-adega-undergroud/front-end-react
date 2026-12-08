@@ -1,82 +1,145 @@
-import { useState } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
-import LoginPage from './paginas/Login'
-import EmployeesPage from './paginas/Colaboradores'
-import ProductsPage from './paginas/Produtos'
-import PerfilPage from './paginas/Perfil'
-import CreditRecordPage from './paginas/RegistroFiado'
-import DashboardPage from './paginas/Dashboard'
-import PerdasPage from './paginas/Perdas'
-import SystemLayout from './componentes/NavBar'
-import ProtectedRoute from './routes/ProtectedRoute'
-import PermissionRoute from './routes/PermissionRoute'
-import avatarPadrao from './assets/avatarPadrao.svg'
-import Header from './componentes/Header'
-import VendasPage from './paginas/Vendas'
+import { useState } from "react";
+import { Navigate, Route, Routes } from "react-router-dom";
+
+import LoginPage from "./paginas/Login";
+import EmployeesPage from "./paginas/Colaboradores";
+import ProductsPage from "./paginas/Produtos";
+import PerfilPage from "./paginas/Perfil";
+import CreditRecordPage from "./paginas/RegistroFiado";
+import DashboardPage from "./paginas/Dashboard";
+import PerdasPage from "./paginas/Perdas";
+import VendasPage from "./paginas/Vendas";
+
+import SystemLayout from "./componentes/NavBar";
+import ProtectedRoute from "./routes/ProtectedRoute";
+import PermissionRoute from "./routes/PermissionRoute";
+
+import avatarPadrao from "./assets/avatarPadrao.svg";
+
+import { limparSessao, tokenValido } from "./utils/sessao";
 
 function App() {
-  const [isAuthenticated, setIsAuthenticated] = useState(
-    () => Boolean(localStorage.getItem('tokenAdega'))
+  const [isAuthenticated, setIsAuthenticated] = useState(() =>
+    tokenValido(localStorage.getItem("tokenAdega")),
   );
 
-  const handleLogin = () => {
-    setIsAuthenticated(true)
+  const nomeUsuario =
+    localStorage.getItem("nomeUsuario") || "Usuário";
+
+  const cargoUsuario =
+    localStorage.getItem("cargoUsuario") || "Colaborador";
+  function handleLogin() {
+    setIsAuthenticated(true);
   }
 
-  const handleLogout = () => {
-    localStorage.removeItem('tokenAdega');
-    localStorage.removeItem('idFuncionario');
-    localStorage.removeItem('nomeUsuario');
-    localStorage.removeItem('cargoUsuario');
-    localStorage.removeItem('permissoesUsuario');
-    setIsAuthenticated(false)
+  function handleLogout() {
+    limparSessao();
+    setIsAuthenticated(false);
   }
 
   return (
     <>
+
       <Routes>
         <Route
           path="/"
           element={
             isAuthenticated ? (
-              <Navigate to="/dashboard" replace />
+              <Navigate
+                to="/dashboard"
+                replace
+              />
             ) : (
               <LoginPage onLogin={handleLogin} />
             )
           }
         />
 
-        <Route element={<ProtectedRoute isAuthenticated={isAuthenticated} />}>
+        <Route
+          element={
+            <ProtectedRoute
+              isAuthenticated={isAuthenticated}
+            />
+          }
+        >
           <Route
             element={
               <SystemLayout
                 onLogout={handleLogout}
-                nomeUsuario="Junior"
-                cargoUsuario="Gerente"
+                nomeUsuario={nomeUsuario}
+                cargoUsuario={cargoUsuario}
                 avatarUsuario={avatarPadrao}
               />
             }
           >
-            <Route path="/dashboard" element={<DashboardPage />} />
-            <Route element={<PermissionRoute permissao="produtos_ver" />}>
-              <Route path="/produtos" element={<ProductsPage />} />
+            <Route
+              path="/dashboard"
+              element={<DashboardPage />}
+            />
+
+            <Route
+              element={
+                <PermissionRoute permissao="produtos_ver" />
+              }
+            >
+              <Route
+                path="/produtos"
+                element={<ProductsPage />}
+              />
             </Route>
-            <Route path="/perdas" element={<PerdasPage />} />
-            <Route element={<PermissionRoute permissao="usuarios_criar" />}>
-              <Route path="/colaboradores" element={<EmployeesPage />} />
+
+            <Route
+              path="/perdas"
+              element={<PerdasPage />}
+            />
+
+            <Route
+              element={
+                <PermissionRoute permissao="usuarios_criar" />
+              }
+            >
+              <Route
+                path="/colaboradores"
+                element={<EmployeesPage />}
+              />
             </Route>
-            <Route path="/registrofiado" element={<CreditRecordPage />} />
-            <Route element={<PermissionRoute permissao="vendas_registrar" />}>
-              <Route path="/vendas" element={<VendasPage />} />
+
+            <Route
+              path="/registrofiado"
+              element={<CreditRecordPage />}
+            />
+
+            <Route
+              element={
+                <PermissionRoute permissao="vendas_registrar" />
+              }
+            >
+              <Route
+                path="/vendas"
+                element={<VendasPage />}
+              />
             </Route>
-            <Route path="/perfil" element={<PerfilPage nomeUsuario="Junior" cargoUsuario="Gerente" avatarSrc={avatarPadrao} />} />
+
+            <Route
+              path="/perfil"
+              element={
+                <PerfilPage
+                  nomeUsuario={nomeUsuario}
+                  cargoUsuario={cargoUsuario}
+                  avatarSrc={avatarPadrao}
+                />
+              }
+            />
           </Route>
         </Route>
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route
+          path="*"
+          element={<Navigate to="/" replace />}
+        />
       </Routes>
     </>
-  )
+  );
 }
 
-export default App
+export default App;

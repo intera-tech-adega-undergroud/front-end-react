@@ -58,7 +58,7 @@ function ProductsPage() {
   });
 
   async function carregarProdutos() {
-    const token = localStorage.getItem("tokenAdega");
+  const token = localStorage.getItem("tokenAdega");
 
     try {
       const resposta = await fetch("http://localhost:8080/produtos", {
@@ -534,7 +534,7 @@ function ProductsPage() {
         <h1 className="titulo">Produtos</h1>
         <p className="paragrafo">Gerencie os produtos, estoques da sua adega.</p>
       </div>
-      
+
 
       <div className="top-bar">
         <Buscar placeholder="Buscar por nome do produto..." onSearch={buscar} />
@@ -590,18 +590,18 @@ function ProductsPage() {
             </tr>
           ) : (
             produtosPaginados.map((item) => (
-                <tr key={item.idProduto}>
-                  <td>{item.nome}</td>
-                  <td>{item.qtdUnidade}</td>
-                  <td>R$ {Number(item.custo || 0).toFixed(2)}</td>
-                  <td>R$ {Number(item.preco || 0).toFixed(2)}</td>
-                  <td>
-                    <button onClick={() => abrirModalEditar(item.idProduto)}>
-                      ✏️
-                    </button>
-                    <button onClick={() => abrirModalExcluir(item)}>🗑</button>
-                  </td>
-                </tr>
+              <tr key={item.idProduto}>
+                <td>{item.nome}</td>
+                <td>{item.qtdUnidade}</td>
+                <td>R$ {Number(item.custo || 0).toFixed(2)}</td>
+                <td>R$ {Number(item.preco || 0).toFixed(2)}</td>
+                <td>
+                  <button onClick={() => abrirModalEditar(item.idProduto)}>
+                    ✏️
+                  </button>
+                  <button onClick={() => abrirModalExcluir(item)}>🗑</button>
+                </td>
+              </tr>
             ))
           )}
         </tbody>
@@ -1153,9 +1153,9 @@ function ProductsPage() {
                       quantidade: e.target.value,
                     })
                   }
-                  
+
                 />
-                
+
               </div>
 
               <div className="modal-botoes">

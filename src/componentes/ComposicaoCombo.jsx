@@ -16,6 +16,7 @@ import './ComposicaoCombo.css'
 //   A mensagem do back é mostrada como veio.
 // - Combo: só unidades ("por combo"). Drink: cada ingrediente em "Unidades" ou "ml" ("por drink"); drink sem
 //   composição não pode ser vendido.
+// - onSalvo(dados): opcional, chamado com o ComboDTO depois de salvar (Produtos atualiza o selo "Sem composição").
 // - iniciarEdicao: logo depois de cadastrar o combo ou drink (Produtos), abre direto em edição se ainda não há itens.
 
 const MAX_COMPONENTES = 50
@@ -111,7 +112,7 @@ const qtdPorItem = (c, ehDrink) => {
   return c.quantidadeMl != null ? `${c.quantidadeMl} ml` : `${c.quantidade} un`
 }
 
-function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao = false }) {
+function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, onSalvo, iniciarEdicao = false }) {
   const idCombo = combo.idProduto
   const ehDrink = categoriaDe(combo) === 'DRINK'
   const textos = ehDrink ? TEXTOS.drink : TEXTOS.combo
@@ -222,6 +223,7 @@ function ComposicaoCombo({ combo, produtos, podeEditar, onFechar, iniciarEdicao 
         autenticacao(),
       )
       setResultado({ versao, dados: resposta.data, erro: null })
+      onSalvo?.(resposta.data)
       setEditando(false)
       setAviso(textos.sucesso)
     } catch (erro) {

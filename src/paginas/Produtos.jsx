@@ -67,6 +67,8 @@ const FORM_PRODUTO_VAZIO = {
 const ehDose = (form) => form.categoria === "BEBIDA_FRACIONADA";
 // Drink também não tem estoque próprio: a venda baixa os ingredientes da composição (ml de garrafa ou unidades).
 const ehDrink = (form) => form.categoria === "DRINK";
+// Combo também não tem estoque próprio (a venda baixa os componentes) nem custo próprio (calculado pelos componentes).
+const ehCombo = (form) => form.categoria === "COMBO";
 const idPaiDe = (produto) => produto?.produtoPai?.idProduto ?? produto?.idProdutoPai ?? null;
 
 // Garrafas que podem ser origem de dose: BEBIDA_UNIDADE ativas com volume. Na edição, a garrafa já gravada entra
@@ -112,6 +114,7 @@ function erroInteiro(valor, rotulo, { permiteNegativo = false } = {}) {
 // qtdUnidade: no cadastro, vazio = 0 (saldo inicial); na edição é obrigatório. Negativo é aceito (o DTO só exige não nulo).
 // Dose: sem embalagem/qtd mínima/qtd unidade; exige garrafa de origem e 0 < volume da dose <= volume da garrafa.
 // Drink: sem embalagem/qtd mínima/qtd unidade; volume opcional (se preenchido, inteiro >= 0).
+// Combo: só nome, preço, categoria e imagem (embalagem, volume, qtds e custo ficam escondidos e não bloqueiam).
 function validarProduto(form, { cadastro, garrafas = [] }) {
   const erros = {};
   if (!texto(form.nome)) erros.nome = "Informe o nome do produto.";
@@ -124,9 +127,11 @@ function validarProduto(form, { cadastro, garrafas = [] }) {
   }
 
   const custo = lerCusto(form.custoUnitario);
-  if (custo.erro) erros.custoUnitario = custo.erro;
+  if (custo.erro && !ehCombo(form)) erros.custoUnitario = custo.erro;
 
-  if (ehDose(form)) {
+  if (ehCombo(form)) {
+    // Nada a validar além dos campos comuns.
+  } else if (ehDose(form)) {
     const garrafa = garrafas.find((g) => String(g.idProduto) === String(form.idProdutoPai));
     if (!texto(form.idProdutoPai)) erros.idProdutoPai = "Selecione a garrafa de origem.";
     else if (!garrafa) erros.idProdutoPai = "Garrafa de origem inválida. Escolha outra.";
@@ -173,10 +178,30 @@ function custoAcimaDoPreco(form) {
 // Dose: o DTO exige embalagem, qtdMinima e qtdUnidade não nulos. Vai a embalagem gravada (ou ND) e, na edição, os
 // números já gravados (não zera o saldo de dose antiga que ainda controla as próprias garrafas); no cadastro, 0.
 // Drink: o mesmo para embalagem/qtdMinima/qtdUnidade; volumeMl vazio vai null e idProdutoPai nunca vai (o back recusa).
-function corpoProduto(form) {
+// Combo: no cadastro vai embalagem ND, volume e qtds 0 e sem custoUnitario (o custo vem dos componentes). Na edição
+// voltam os valores já gravados (o PUT exige todos e null em custoUnitario limparia o custo).
+function corpoProduto(form, { cadastro = false } = {}) {
   const dose = ehDose(form);
   const semEstoque = dose || ehDrink(form);
   const inteiroOuZero = (valor) => (/^-?\d+$/.test(texto(valor)) ? Number(texto(valor)) : 0);
+  if (ehCombo(form)) {
+    const base = {
+      nome: texto(form.nome),
+      preco: Number(texto(form.preco).replace(",", ".")),
+      categoria: form.categoria,
+      imagem: texto(form.imagem),
+    };
+    if (cadastro) return { ...base, embalagem: "ND", volumeMl: 0, qtdMinima: 0, qtdUnidade: 0 };
+    const custo = lerCusto(form.custoUnitario);
+    return {
+      ...base,
+      embalagem: EMBALAGENS[form.embalagem] ? form.embalagem : "ND",
+      volumeMl: Math.max(0, inteiroOuZero(form.volumeMl)),
+      qtdMinima: Math.max(0, inteiroOuZero(form.qtdMinima)),
+      qtdUnidade: inteiroOuZero(form.qtdUnidade),
+      custoUnitario: custo.erro ? Number(texto(form.custoUnitario)) || null : custo.valor,
+    };
+  }
   return {
     nome: texto(form.nome),
     preco: Number(texto(form.preco).replace(",", ".")),
@@ -213,8 +238,19 @@ const CATEGORIAS_FORM = Object.fromEntries(
 function CamposProduto({ form, setForm, erros, cadastro, precoBloqueado, garrafas }) {
   const dose = ehDose(form);
   const drink = ehDrink(form);
-  // Dose e drink não têm embalagem, qtd mínima nem qtd unidade no formulário.
-  const semEstoque = dose || drink;
+  const combo = ehCombo(form);
+  // Dose, drink e combo não têm embalagem, qtd mínima nem qtd unidade no formulário.
+  const semEstoque = dose || drink || combo;
+  // Aviso de combo/drink: sem estoque próprio, a composição é montada depois de salvar (ou no botão Composição).
+  const avisoComposicao = combo
+    ? cadastro
+      ? "Combo não tem estoque próprio. No próximo passo você escolhe os itens e as quantidades; a venda baixa o estoque de cada item."
+      : "Combo não tem estoque próprio. Os itens e as quantidades ficam na Composição (botão na tabela); a venda baixa o estoque de cada item."
+    : drink
+      ? cadastro
+        ? "Drink não tem estoque próprio. No próximo passo você escolhe os ingredientes (em ml ou unidades); a venda baixa o estoque deles."
+        : "Drink não tem estoque próprio. Os ingredientes (em ml ou unidades) ficam na Composição (botão na tabela); a venda baixa o estoque deles."
+      : null;
   const alterar = (campo) => (e) => setForm({ ...form, [campo]: e.target.value });
   const invalido = (campo) => (erros[campo] ? "true" : undefined);
   const id = (campo) => `${cadastro ? "novo" : "editar"}-${campo}`;
@@ -257,29 +293,31 @@ function CamposProduto({ form, setForm, erros, cadastro, precoBloqueado, garrafa
         {erroDe("preco")}
       </label>
 
-      <label className="campo">
-        Preço de custo (R$)
-        <input
-          type="number"
-          min="0"
-          step="0.01"
-          inputMode="decimal"
-          placeholder="Opcional"
-          value={form.custoUnitario}
-          aria-invalid={invalido("custoUnitario")}
-          aria-describedby={descrito("custoUnitario", true)}
-          onChange={alterar("custoUnitario")}
-        />
-        {erroDe("custoUnitario") || (
-          custoAcimaDoPreco(form) ? (
-            <small id={`${id("custoUnitario")}-dica`} className="campo-aviso" role="status">
-              Custo acima do preço de venda: a venda dará prejuízo
-            </small>
-          ) : (
-            <small id={`${id("custoUnitario")}-dica`} className="campo-dica">{dicaCusto(form.categoria)}</small>
-          )
-        )}
-      </label>
+      {!combo && (
+        <label className="campo">
+          Preço de custo (R$)
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            inputMode="decimal"
+            placeholder="Opcional"
+            value={form.custoUnitario}
+            aria-invalid={invalido("custoUnitario")}
+            aria-describedby={descrito("custoUnitario", true)}
+            onChange={alterar("custoUnitario")}
+          />
+          {erroDe("custoUnitario") || (
+            custoAcimaDoPreco(form) ? (
+              <small id={`${id("custoUnitario")}-dica`} className="campo-aviso" role="status">
+                Custo acima do preço de venda: a venda dará prejuízo
+              </small>
+            ) : (
+              <small id={`${id("custoUnitario")}-dica`} className="campo-dica">{dicaCusto(form.categoria)}</small>
+            )
+          )}
+        </label>
+      )}
 
       {!semEstoque && (
         <label className="campo">
@@ -306,7 +344,7 @@ function CamposProduto({ form, setForm, erros, cadastro, precoBloqueado, garrafa
           value={form.categoria}
           required
           aria-invalid={invalido("categoria")}
-          aria-describedby={descrito("categoria")}
+          aria-describedby={erros.categoria ? `${id("categoria")}-erro` : avisoComposicao ? `${id("composicao")}-aviso` : undefined}
           onChange={alterar("categoria")}
         >
           <option value="">Selecione uma categoria</option>
@@ -344,29 +382,31 @@ function CamposProduto({ form, setForm, erros, cadastro, precoBloqueado, garrafa
         </label>
       )}
 
-      <label className="campo">
-        <span>
-          {dose ? "Volume da dose (ml)" : drink ? "Volume do drink (ml)" : "Volume (ml)"} {!drink && obrigatorio}
-        </span>
-        <input
-          type="number"
-          min={dose ? "1" : "0"}
-          step="1"
-          inputMode="numeric"
-          placeholder={drink ? "Opcional" : undefined}
-          value={form.volumeMl}
-          required={!drink}
-          aria-invalid={invalido("volumeMl")}
-          aria-describedby={descrito("volumeMl")}
-          onChange={alterar("volumeMl")}
-        />
-        {erroDe("volumeMl")}
-      </label>
-
-      {drink && (
-        <p className="campo-dica campo-inteiro">
-          O drink não tem estoque próprio: a venda baixa os ingredientes da composição. Monte a composição depois de salvar.
+      {avisoComposicao && (
+        <p id={`${id("composicao")}-aviso`} className="aviso aviso-alerta campo-inteiro" role="status">
+          {avisoComposicao}
         </p>
+      )}
+
+      {!combo && (
+        <label className="campo">
+          <span>
+            {dose ? "Volume da dose (ml)" : drink ? "Volume do drink (ml)" : "Volume (ml)"} {!drink && obrigatorio}
+          </span>
+          <input
+            type="number"
+            min={dose ? "1" : "0"}
+            step="1"
+            inputMode="numeric"
+            placeholder={drink ? "Opcional" : undefined}
+            value={form.volumeMl}
+            required={!drink}
+            aria-invalid={invalido("volumeMl")}
+            aria-describedby={descrito("volumeMl")}
+            onChange={alterar("volumeMl")}
+          />
+          {erroDe("volumeMl")}
+        </label>
       )}
 
       {!semEstoque && (
@@ -470,6 +510,34 @@ async function carregarVolumesAbertos() {
   }
 }
 
+// Selo "Sem composição": GET /combos devolve uma linha por componente de cada combo/drink; agrupa pelo dono
+// (produtoPai). Falha (ou resposta fora do formato) devolve null: a lista segue normal, só sem o selo.
+async function carregarComposicoes() {
+  try {
+    const token = localStorage.getItem("tokenAdega");
+    const resposta = await api.get("/combos", { headers: { Authorization: `Bearer ${token}` } });
+    if (!Array.isArray(resposta.data)) return null;
+    const ids = new Set();
+    for (const linha of resposta.data) {
+      const id = linha?.produtoPai?.idProduto;
+      if (id != null) ids.add(id);
+    }
+    return ids;
+  } catch (error) {
+    console.error("Não foi possível carregar as composições.", error);
+    return null;
+  }
+}
+
+// Atualiza o selo depois de salvar uma composição no modal (sem recarregar a lista).
+function marcarComposicao(ids, idProduto, temItens) {
+  if (!ids) return ids;
+  const novo = new Set(ids);
+  if (temItens) novo.add(idProduto);
+  else novo.delete(idProduto);
+  return novo;
+}
+
 function mensagemDoErro(error, padrao) {
   const status = error.response?.status;
   const detalhe = error.response?.data?.message;
@@ -493,6 +561,8 @@ function ProductsPage() {
   const [mostrarInativos, setMostrarInativos] = useState(false);
   // { [idProduto]: { ml, garrafas } } ou null (sem estoque_ver ou falha): aí fica só o saldo.
   const [volumesAbertos, setVolumesAbertos] = useState(null);
+  // Set com os ids de combo/drink que têm ao menos um componente (GET /combos). null = não carregou: sem selo.
+  const [comComposicao, setComComposicao] = useState(null);
 
   const podeCriar = temPermissao("produtos_criar");
   const podeExcluir = temPermissao("produtos_excluir");
@@ -554,6 +624,7 @@ function ProductsPage() {
   async function carregarProdutos(incluirInativos) {
     const token = localStorage.getItem("tokenAdega");
     carregarVolumesAbertos().then(setVolumesAbertos);
+    carregarComposicoes().then(setComComposicao);
 
     try {
       const resposta = await api.get("/produtos", {
@@ -724,7 +795,7 @@ function ProductsPage() {
       return;
     }
 
-    const produto = corpoProduto(formAdicionar);
+    const produto = corpoProduto(formAdicionar, { cadastro: true });
     setEnviandoProduto(true);
     try {
       const resposta = await api.post("/produtos", produto, {
@@ -1166,6 +1237,16 @@ function ProductsPage() {
                         <MiniaturaProduto key={item.imagem || "sem-imagem"} url={item.imagem} />
                         <span>{item.nome}</span>
                         {inativo(item) && <span className="selo">Inativo</span>}
+                        {temComposicao(item) && comComposicao && !comComposicao.has(item.idProduto) && (
+                          <span
+                            className="selo selo-alerta"
+                            title={categoriaDe(item) === "DRINK"
+                              ? "Sem ingredientes: o drink não pode ser vendido. Use o botão Composição."
+                              : "Sem componentes: a venda não baixa nada do estoque. Use o botão Composição."}
+                          >
+                            Sem composição
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td><span className="selo">{rotuloCategoria(categoriaDe(item))}</span></td>
@@ -1328,6 +1409,11 @@ function ProductsPage() {
           podeEditar={podeCriar}
           iniciarEdicao={Boolean(composicaoDe.iniciarEdicao)}
           onFechar={() => setComposicaoDe(null)}
+          onSalvo={(dados) =>
+            setComComposicao((ids) =>
+              marcarComposicao(ids, composicaoDe.idProduto, (dados?.componentes ?? []).length > 0)
+            )
+          }
         />
       )}
       {historicoDe && (
@@ -1606,7 +1692,11 @@ function ProductsPage() {
                   Cancelar
                 </button>
                 <button type="submit" className="btn-primario" disabled={enviandoProduto}>
-                  {enviandoProduto ? "Salvando..." : "Adicionar"}
+                  {enviandoProduto
+                    ? "Salvando..."
+                    : ehCombo(formAdicionar) || ehDrink(formAdicionar)
+                      ? "Cadastrar e montar composição"
+                      : "Adicionar"}
                 </button>
               </div>
             </form>

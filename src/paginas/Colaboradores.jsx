@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "../paginas/Colaboradores.css";
 import api from "../services/api";
-import ListaColaboradores from "../componentes/ListaColaboradores.jsx";
+import PermissoesCheckboxes from "../componentes/PermissoesCheckboxes";
+import ListaColaboradores from "../componentes/ListaColaboradores";
+import { TODAS_PERMISSOES, temPermissao } from "../utils/permissoes";
 
 function EmployeesPage() {
 
@@ -10,6 +12,9 @@ function EmployeesPage() {
 
   const [mostrarSucesso, setMostrarSucesso] = useState(false);
   const [erroForm, setErroForm] = useState("");
+  // Validação do formulário: mensagem junto do botão Salvar e campos destacados até serem corrigidos.
+  const [erroValidacao, setErroValidacao] = useState("");
+  const [camposComErro, setCamposComErro] = useState([]);
 
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [senha, setSenha] = useState("");
@@ -18,40 +23,42 @@ function EmployeesPage() {
   const [enviando, setEnviando] = useState(false);
 
   const [email, setEmail] = useState("");
-  const [versaoLista, setVersaoLista] = useState(0);
   const [erroEmail, setErroEmail] = useState("");
 
-  const todasPermissoes = [
-    "usuarios_ver", "usuarios_criar", "usuarios_editar", "usuarios_desativar", "usuarios_reset",
-    "produtos_ver", "produtos_criar", "produtos_excluir",
-    "estoque_ver", "estoque_entrada", "estoque_ajuste", "estoque_perdas", "estoque_historico",
-    "vendas_registrar", "vendas_desconto", "vendas_cancelar", "vendas_historico"
-  ];
+  // Perfis são só atalhos: marcam as permissões; o acesso real é o das permissões salvas.
+  const [perfis, setPerfis] = useState([]);
+  const [versaoLista, setVersaoLista] = useState(0);
+  const podeCadastrar = temPermissao("usuarios_criar");
 
-  const handleCheckbox = (e) => {
-    const { value, checked } = e.target;
-    if (checked) setPermissoes([...permissoes, value]);
-    else setPermissoes(permissoes.filter(p => p !== value));
-  };
+  useEffect(() => {
+    let ativo = true;
+    if (!podeCadastrar || !temPermissao("usuarios_ver")) return undefined;
+    api
+      .get("/funcionarios/perfis", {
+        headers: { Authorization: `Bearer ${localStorage.getItem("tokenAdega")}` },
+      })
+      .then((resposta) => {
+        if (ativo) setPerfis(resposta.data);
+      })
+      .catch(() => {
+        // Sem os atalhos o cadastro continua funcionando com a seleção manual.
+      });
+    return () => {
+      ativo = false;
+    };
+  }, [podeCadastrar]);
 
   const selecionarTudo = () => {
-    if (permissoes.length === todasPermissoes.length) setPermissoes([]);
-    else setPermissoes(todasPermissoes);
-  };
-
-  const perfis = {
-    admin: todasPermissoes,
-    gerente: [...todasPermissoes],
-    atendente: [
-      "produtos_ver", "estoque_ver",
-      "vendas_registrar", "vendas_desconto", "vendas_historico"
-    ]
+    const concediveis = TODAS_PERMISSOES.filter((codigo) => temPermissao(codigo));
+    if (permissoes.length === concediveis.length) setPermissoes([]);
+    else setPermissoes(concediveis);
   };
 
   const handlePerfil = (e) => {
-    const perfil = e.target.value;
+    const perfil = perfis.find((p) => p.codigo === e.target.value);
     if (!perfil) return setPermissoes([]);
-    if (perfis[perfil]) setPermissoes(perfis[perfil]);
+    // Só marca o que quem cadastra pode conceder.
+    setPermissoes(perfil.permissoes.filter((codigo) => temPermissao(codigo)));
   };
 
   const handleCpf = (e) => {
@@ -90,6 +97,35 @@ function EmployeesPage() {
     especial: /[!@#$%^&*(),.?":{}|<>]/.test(senha)
   };
 
+  const ROTULOS_CAMPOS = {
+    nome: "Nome",
+    sobrenome: "Sobrenome",
+    cpf: "CPF",
+    email: "E-mail",
+    celular: "Telefone",
+    senha: "Senha",
+  };
+
+  const comErro = (campo) => camposComErro.includes(campo);
+  const propsErro = (campo) => ({
+    "aria-invalid": comErro(campo) ? "true" : undefined,
+    "aria-describedby": comErro(campo) ? "colab-erro-validacao" : undefined,
+  });
+
+  // Ao corrigir um campo, ele sai do destaque; sem campos pendentes, a mensagem some.
+  const corrigido = (campo) => (e) => {
+    if (!comErro(campo) || !String(e.target.value).trim()) return;
+    const restantes = camposComErro.filter((c) => c !== campo);
+    setCamposComErro(restantes);
+    if (restantes.length === 0) setErroValidacao("");
+  };
+
+  const invalidar = (campos, mensagem) => {
+    setCamposComErro(campos);
+    setErroValidacao(mensagem);
+    requestAnimationFrame(() => document.querySelector('.card [aria-invalid="true"]')?.focus());
+  };
+
   const mostrarErro = (mensagem) => {
     setErroForm(mensagem);
 
@@ -107,6 +143,8 @@ function EmployeesPage() {
     e.preventDefault();
 
     setErroForm("");
+    setErroValidacao("");
+    setCamposComErro([]);
 
     const form = e.target;
     const dados = new FormData(form);
@@ -115,13 +153,15 @@ function EmployeesPage() {
     const cpf = dados.get("cpf");
     const telefone = dados.get("celular");
 
-    if (!nome || !sobrenome || !cpf || !email || !telefone || !senha) {
-      mostrarErro("Preencha todos os campos obrigatórios");
+    const valores = { nome, sobrenome, cpf, email: email.trim(), celular: telefone, senha };
+    const faltando = Object.keys(ROTULOS_CAMPOS).filter((campo) => !String(valores[campo] ?? "").trim());
+    if (faltando.length > 0) {
+      invalidar(faltando, `Preencha todos os campos obrigatórios: ${faltando.map((c) => ROTULOS_CAMPOS[c]).join(", ")}.`);
       return;
     }
 
     if (erroEmail) {
-      mostrarErro("Corrija o e-mail antes de continuar");
+      invalidar(["email"], "Corrija o e-mail antes de continuar.");
       return;
     }
 
@@ -132,12 +172,12 @@ function EmployeesPage() {
       requisitosSenha.especial;
 
     if (!senhaValida) {
-      mostrarErro("A senha não atende aos requisitos");
+      invalidar(["senha"], "A senha não atende aos requisitos.");
       return;
     }
 
     if (permissoes.length === 0) {
-      mostrarErro("Selecione pelo menos uma permissão");
+      invalidar(["permissoes"], "Selecione pelo menos uma permissão.");
       return;
     }
 
@@ -187,7 +227,7 @@ function EmployeesPage() {
     setEmail("");
     setSenha("");
     setPermissoes([]);
-    setVersaoLista((v) => v + 1);
+    setVersaoLista((n) => n + 1);
 
     setMostrarSucesso(true);
 
@@ -208,8 +248,8 @@ function EmployeesPage() {
 
       <div className="head">
         <div className="title">
-          <h1>Cadastrar Novo Usuário</h1>
-          <p>Crie o acesso de seu colaborador</p>
+          <h1>{podeCadastrar ? "Cadastrar Novo Usuário" : "Colaboradores"}</h1>
+          <p>{podeCadastrar ? "Crie o acesso de seu colaborador" : "Consulte a equipe e seus acessos"}</p>
         </div>
       </div>
 
@@ -226,6 +266,7 @@ function EmployeesPage() {
       )}
 
 
+      {podeCadastrar && (
       <form className="card" onSubmit={handleSubmit}>
         <div className="grid">
 
@@ -236,41 +277,47 @@ function EmployeesPage() {
 
             <div className="row">
               <div>
-                <label>Nome</label>
-                <input name="nome" placeholder="Ex: João" />
+                <label htmlFor="colab-nome">Nome</label>
+                <input id="colab-nome" name="nome" placeholder="Ex: João" onChange={corrigido("nome")} {...propsErro("nome")} />
               </div>
               <div>
-                <label>Sobrenome</label>
-                <input name="sobrenome" placeholder="Ex: Souza" />
+                <label htmlFor="colab-sobrenome">Sobrenome</label>
+                <input id="colab-sobrenome" name="sobrenome" placeholder="Ex: Souza" onChange={corrigido("sobrenome")} {...propsErro("sobrenome")} />
               </div>
             </div>
 
             <div className="row">
               <div>
-                <label>CPF</label>
-                <input name="cpf" placeholder="000.000.000-00" onChange={handleCpf} />
+                <label htmlFor="colab-cpf">CPF</label>
+                <input id="colab-cpf" name="cpf" placeholder="000.000.000-00" onChange={(e) => { handleCpf(e); corrigido("cpf")(e); }} {...propsErro("cpf")} />
                 <div className="hint">Somente Números</div>
               </div>
 
               <div>
-                <label>E-mail</label>
-                <input value={email} onChange={handleEmail} />
+                <label htmlFor="colab-email">E-mail</label>
+                <input id="colab-email" value={email} onChange={(e) => { handleEmail(e); corrigido("email")(e); }} {...propsErro("email")} />
                 {erroEmail && <div className="hint erro-email">{erroEmail}</div>}
               </div>
             </div>
 
             <div className="row">
               <div>
-                <label>Telefone</label>
-                <input name="celular" onChange={handleTel} />
+                <label htmlFor="colab-celular">Telefone</label>
+                <input id="colab-celular" name="celular" onChange={(e) => { handleTel(e); corrigido("celular")(e); }} {...propsErro("celular")} />
                 <div className="hint">Somente Números</div>
               </div>
 
               <div className="pwd">
-                <label>Senha</label>
+                <label htmlFor="colab-senha">Senha</label>
 
                 <div className="input-wrapper">
-                  <input type={mostrarSenha ? "text" : "password"} value={senha} onChange={handleSenha} />
+                  <input
+                    id="colab-senha"
+                    type={mostrarSenha ? "text" : "password"}
+                    value={senha}
+                    onChange={(e) => { handleSenha(e); corrigido("senha")(e); }}
+                    {...propsErro("senha")}
+                  />
 
                   <button
                     type="button"
@@ -306,7 +353,7 @@ function EmployeesPage() {
           </div>
 
           {/* COLUNA 2 */}
-          <div className="col">
+          <div className={`col${comErro("permissoes") ? " col-com-erro" : ""}`}>
             <p className="section-title">Permissões de Ações</p>
 
             <div className="perm-top">
@@ -314,128 +361,27 @@ function EmployeesPage() {
                 <label>Perfil Rápido</label>
                 <select className="quick" onChange={handlePerfil}>
                   <option value="">Selecione</option>
-                  <option value="admin">Admin</option>
-                  <option value="gerente">Gerente</option>
-                  <option value="atendente">Atendente</option>
+                  {perfis.map((perfil) => (
+                    <option key={perfil.codigo} value={perfil.codigo}>{perfil.nome}</option>
+                  ))}
                 </select>
               </div>
 
               <button type="button" className="btn-link" onClick={selecionarTudo}>
-                {permissoes.length === todasPermissoes.length ? "Desmarcar Tudo" : "Selecionar Tudo"}
+                {permissoes.length === TODAS_PERMISSOES.filter((codigo) => temPermissao(codigo)).length ? "Desmarcar Tudo" : "Selecionar Tudo"}
               </button>
             </div>
 
-            <div className="perm-grid">
-
-              {/* USUÁRIOS */}
-              <fieldset>
-                <legend>Usuários</legend>
-
-                <label className="check">
-                  <input type="checkbox" value="usuarios_ver" checked={permissoes.includes("usuarios_ver")} onChange={handleCheckbox} />
-                  <span>Visualizar usuários</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="usuarios_criar" checked={permissoes.includes("usuarios_criar")} onChange={handleCheckbox} />
-                  <span>Cadastrar usuários</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="usuarios_editar" checked={permissoes.includes("usuarios_editar")} onChange={handleCheckbox} />
-                  <span>Editar usuários</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="usuarios_desativar" checked={permissoes.includes("usuarios_desativar")} onChange={handleCheckbox} />
-                  <span>Desativar / ativar usuários</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="usuarios_reset" checked={permissoes.includes("usuarios_reset")} onChange={handleCheckbox} />
-                  <span>Redefinir senha</span>
-                </label>
-              </fieldset>
-
-
-              {/* PRODUTOS */}
-              <fieldset>
-                <legend>Produtos</legend>
-
-                <label className="check">
-                  <input type="checkbox" value="produtos_ver" checked={permissoes.includes("produtos_ver")} onChange={handleCheckbox} />
-                  <span>Visualizar produtos</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="produtos_criar" checked={permissoes.includes("produtos_criar")} onChange={handleCheckbox} />
-                  <span>Cadastrar produtos</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="produtos_excluir" checked={permissoes.includes("produtos_excluir")} onChange={handleCheckbox} />
-                  <span>Excluir / inativar produtos</span>
-                </label>
-              </fieldset>
-
-
-              {/* ESTOQUE */}
-              <fieldset>
-                <legend>Estoque</legend>
-
-                <label className="check">
-                  <input type="checkbox" value="estoque_ver" checked={permissoes.includes("estoque_ver")} onChange={handleCheckbox} />
-                  <span>Visualizar estoque</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="estoque_entrada" checked={permissoes.includes("estoque_entrada")} onChange={handleCheckbox} />
-                  <span>Entrada / recebimento</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="estoque_ajuste" checked={permissoes.includes("estoque_ajuste")} onChange={handleCheckbox} />
-                  <span>Ajuste manual</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="estoque_perdas" checked={permissoes.includes("estoque_perdas")} onChange={handleCheckbox} />
-                  <span>Perdas / quebras</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="estoque_historico" checked={permissoes.includes("estoque_historico")} onChange={handleCheckbox} />
-                  <span>Histórico de movimentações</span>
-                </label>
-              </fieldset>
-
-
-              {/* VENDAS */}
-              <fieldset>
-                <legend>Vendas</legend>
-
-                <label className="check">
-                  <input type="checkbox" value="vendas_registrar" checked={permissoes.includes("vendas_registrar")} onChange={handleCheckbox} />
-                  <span>Registrar venda</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="vendas_desconto" checked={permissoes.includes("vendas_desconto")} onChange={handleCheckbox} />
-                  <span>Aplicar desconto</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="vendas_cancelar" checked={permissoes.includes("vendas_cancelar")} onChange={handleCheckbox} />
-                  <span>Cancelar venda</span>
-                </label>
-
-                <label className="check">
-                  <input type="checkbox" value="vendas_historico" checked={permissoes.includes("vendas_historico")} onChange={handleCheckbox} />
-                  <span>Histórico de vendas</span>
-                </label>
-              </fieldset>
-
-            </div>
+            <PermissoesCheckboxes
+              selecionadas={permissoes}
+              onAlterar={(novas) => {
+                setPermissoes(novas);
+                if (novas.length > 0 && comErro("permissoes")) {
+                  setCamposComErro([]);
+                  setErroValidacao("");
+                }
+              }}
+            />
           </div>
 
         </div>
@@ -444,14 +390,18 @@ function EmployeesPage() {
           <div className="hint">Dados sensíveis protegidos</div>
 
           <div className="actions">
+            {erroValidacao && (
+              <p id="colab-erro-validacao" className="erro-validacao" role="alert">{erroValidacao}</p>
+            )}
             <button type="button" className="btn">Cancelar</button>
             <button type="submit" className="btn primary" disabled={enviando}>Salvar usuário</button>
           </div>
         </div>
 
       </form>
+      )}
 
-      <ListaColaboradores versao={versaoLista} />
+      {temPermissao("usuarios_ver") && <ListaColaboradores versao={versaoLista} />}
     </section>
   );
 }

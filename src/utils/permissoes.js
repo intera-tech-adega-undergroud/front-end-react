@@ -1,43 +1,3 @@
-export const GRUPOS_PERMISSOES = [
-  {
-    titulo: "Usuários",
-    opcoes: [
-      { codigo: "usuarios_ver", rotulo: "Ver usuários" },
-      { codigo: "usuarios_criar", rotulo: "Cadastrar usuário" },
-      { codigo: "usuarios_editar", rotulo: "Editar usuário" },
-      { codigo: "usuarios_desativar", rotulo: "Ativar / desativar usuário" },
-      { codigo: "usuarios_reset", rotulo: "Redefinir senha" },
-    ],
-  },
-  {
-    titulo: "Produtos",
-    opcoes: [
-      { codigo: "produtos_ver", rotulo: "Ver produtos" },
-      { codigo: "produtos_criar", rotulo: "Cadastrar / editar produto" },
-      { codigo: "produtos_excluir", rotulo: "Excluir produto" },
-    ],
-  },
-  {
-    titulo: "Estoque",
-    opcoes: [
-      { codigo: "estoque_ver", rotulo: "Ver estoque" },
-      { codigo: "estoque_entrada", rotulo: "Entrada / recebimento" },
-      { codigo: "estoque_ajuste", rotulo: "Ajuste manual" },
-      { codigo: "estoque_perdas", rotulo: "Perdas / quebras" },
-      { codigo: "estoque_historico", rotulo: "Histórico de movimentações" },
-    ],
-  },
-  {
-    titulo: "Vendas",
-    opcoes: [
-      { codigo: "vendas_registrar", rotulo: "Registrar venda" },
-      { codigo: "vendas_desconto", rotulo: "Aplicar desconto" },
-      { codigo: "vendas_cancelar", rotulo: "Cancelar venda" },
-      { codigo: "vendas_historico", rotulo: "Histórico de vendas" },
-    ],
-  },
-];
-
 export function obterPermissoes() {
   try {
     const salvas = JSON.parse(localStorage.getItem('permissoesUsuario'));
@@ -50,3 +10,55 @@ export function obterPermissoes() {
 export function temPermissao(codigo) {
   return obterPermissoes().includes(codigo);
 }
+
+// Permissões agrupadas para as telas de cadastro e edição. Os códigos são os do backend.
+export const GRUPOS_PERMISSAO = [
+  {
+    titulo: 'Usuários',
+    itens: [
+      ['usuarios_ver', 'Visualizar usuários'],
+      ['usuarios_criar', 'Cadastrar usuários'],
+      ['usuarios_editar', 'Editar usuários'],
+      ['usuarios_desativar', 'Desativar / ativar usuários'],
+      ['usuarios_reset', 'Redefinir senha'],
+    ],
+  },
+  {
+    titulo: 'Produtos',
+    itens: [
+      ['produtos_ver', 'Visualizar produtos'],
+      ['produtos_criar', 'Cadastrar produtos'],
+      ['produtos_preco', 'Alterar preços'],
+      ['produtos_excluir', 'Excluir / inativar produtos'],
+    ],
+  },
+  {
+    titulo: 'Estoque',
+    itens: [
+      ['estoque_ver', 'Visualizar estoque'],
+      ['estoque_entrada', 'Entrada / recebimento'],
+      ['estoque_ajuste', 'Ajuste manual'],
+      ['estoque_perdas', 'Perdas / quebras'],
+      ['estoque_historico', 'Histórico de movimentações'],
+    ],
+  },
+  {
+    titulo: 'Vendas',
+    itens: [
+      ['vendas_registrar', 'Registrar venda'],
+      ['vendas_desconto', 'Aplicar desconto'],
+      ['vendas_cancelar', 'Cancelar venda'],
+      ['vendas_historico', 'Histórico de vendas e dashboard'],
+      ['vendas_atribuir', 'Escolher o responsável pela venda'],
+    ],
+  },
+  {
+    titulo: 'Caixa',
+    itens: [
+      ['caixa_abrir_fechar', 'Abrir e fechar caixa'],
+      ['caixa_movimentar', 'Sangria e entrada adicional'],
+    ],
+  },
+]
+
+export const TODAS_PERMISSOES = GRUPOS_PERMISSAO.flatMap((grupo) => grupo.itens.map(([codigo]) => codigo))

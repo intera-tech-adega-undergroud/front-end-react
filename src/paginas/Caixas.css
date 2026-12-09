@@ -1,0 +1,271 @@
+/* Caixas: usa .pagina, .cartao, .campo, .tabela, .selo, .aviso, .modal, .paginacao e botões base
+   (estilos/componentes.css). Aqui só o layout da tela. */
+
+/* Abrir caixa */
+.cx-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--espaco-3);
+}
+
+.cx-form .campo {
+  min-width: 220px;
+}
+
+.cx-info {
+  margin: 0;
+}
+
+/* Caixas abertos em cartões */
+.cx-abertos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: var(--espaco-3);
+}
+
+.cx-cartao {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+}
+
+.cx-cartao-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--espaco-2);
+}
+
+.cx-cartao-topo h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.cx-cartao-dados {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--espaco-3);
+  margin: 0;
+}
+
+.cx-cartao-dados dt {
+  color: var(--cor-texto-suave);
+  font-size: 12px;
+}
+
+.cx-cartao-dados dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-cartao-acoes {
+  padding-top: var(--espaco-3);
+  border-top: 1px solid var(--cor-borda);
+}
+
+.cx-cartao-acoes .cx-fechar {
+  margin-left: auto;
+}
+
+/* Resumo logo após o fechamento */
+.cx-resumo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  padding: var(--espaco-4);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio);
+  background: var(--cor-superficie);
+}
+
+.cx-resumo h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.cx-resumo-topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espaco-3);
+}
+
+.cx-periodo {
+  margin: 0;
+}
+
+/* Relatório: dois cartões (dinheiro na gaveta / recebimentos) */
+.cx-resumo-colunas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: var(--espaco-3);
+}
+
+.cx-resumo-cartao {
+  background: var(--cor-superficie-2);
+}
+
+.cx-resumo-cartao h3,
+.cx-subtitulo {
+  margin: 0 0 var(--espaco-3);
+  color: var(--cor-texto);
+  font-size: 14px;
+}
+
+.cx-conta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 var(--espaco-3);
+}
+
+.cx-conta div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--espaco-4);
+}
+
+.cx-conta dt {
+  color: var(--cor-texto-suave);
+}
+
+.cx-conta dd {
+  margin: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.cx-conta-total {
+  padding-top: 6px;
+  border-top: 1px solid var(--cor-borda);
+  font-weight: 700;
+}
+
+.cx-conta-total dt {
+  color: var(--cor-texto);
+}
+
+.cx-conta-diferenca dd {
+  font-size: 16px;
+}
+
+.cx-fiado dt,
+.cx-fiado dd {
+  color: var(--cor-alerta);
+}
+
+/* Fiado recebido no caixa (D-V): pagamento de dívida, separado das vendas */
+.cx-fiado-recebido dt,
+.cx-fiado-recebido dd {
+  color: var(--cor-marca);
+}
+
+/* Descontos (D-J): informativo, já descontado dos recebimentos */
+.cx-descontos dt,
+.cx-descontos dd {
+  color: var(--cor-texto-suave);
+  font-size: 0.9em;
+}
+
+.cx-nota-conferencia {
+  margin: var(--espaco-1) 0 0;
+  color: var(--cor-alerta);
+  font-size: 12px;
+}
+
+.cx-tabela-formas th,
+.cx-tabela-formas td {
+  padding: var(--espaco-2) var(--espaco-3);
+}
+
+.cx-resumo-cartao .cx-tabela-formas th {
+  position: static;
+}
+
+.cx-legenda-formas {
+  caption-side: top;
+  padding: 0 0 var(--espaco-2);
+  color: var(--cor-texto-suave);
+  font-size: 12px;
+  text-align: left;
+}
+
+.cx-linha-fiado td {
+  background: var(--cor-alerta-fundo);
+}
+
+.cx-etiqueta {
+  margin-left: var(--espaco-2);
+}
+
+.cx-modal {
+  width: min(440px, 100%);
+}
+
+.cx-relatorio .cx-conta {
+  margin-bottom: 0;
+}
+
+.cx-diferenca {
+  font-weight: 700;
+}
+
+.cx-vazio {
+  color: var(--cor-texto-suave);
+  text-align: center !important;
+}
+
+/* Caixas fechados */
+.cx-fechados {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-3);
+  margin-top: var(--espaco-2);
+}
+
+.cx-fechados-topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--espaco-3);
+}
+
+.cx-fechados h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.cx-fechados-topo .cx-info {
+  margin-top: var(--espaco-1);
+}
+
+.cx-form-compacto .campo {
+  min-width: 150px;
+}
+
+.cx-paginacao {
+  justify-content: flex-end;
+}
+
+@media (max-width: 700px) {
+  .cx-abertos {
+    grid-template-columns: 1fr;
+  }
+
+  .cx-form .campo,
+  .cx-form .btn-primario {
+    flex: 1 1 100%;
+  }
+
+  .cx-cartao-acoes .cx-fechar {
+    margin-left: 0;
+  }
+
+  .cx-paginacao {
+    justify-content: center;
+  }
+}

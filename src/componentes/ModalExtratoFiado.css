@@ -1,0 +1,123 @@
+/* Extrato do fiado (D-U) e estorno (D-W): moldura .modal, .tabela, .campo, .aviso, .selo e botões vêm de
+   estilos/componentes.css. Aqui só o que é deste modal. */
+.ef-modal {
+  width: min(960px, 100%);
+}
+
+.ef-camada-estorno {
+  z-index: 1010;
+}
+
+.ef-filtros .campo {
+  min-width: 150px;
+}
+
+.ef-info {
+  margin: 0;
+}
+
+.ef-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espaco-1);
+  margin-left: var(--espaco-2);
+}
+
+.ef-saldos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espaco-2) 28px;
+  margin: 0;
+}
+
+.ef-saldos div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ef-saldos dt {
+  color: var(--cor-texto-suave);
+  font-size: 12px;
+}
+
+.ef-saldos dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.ef-saldos .ef-devendo {
+  color: var(--cor-perigo);
+}
+
+.ef-resumo-estorno {
+  gap: var(--espaco-2) 20px;
+}
+
+.ef-tabela td {
+  vertical-align: top;
+}
+
+.ef-tabela tfoot td {
+  color: var(--cor-texto-suave);
+  font-style: italic;
+}
+
+.ef-tipo {
+  display: inline-block;
+  margin-right: 6px;
+  font-weight: 700;
+}
+
+.ef-tipo-venda {
+  color: var(--cor-alerta);
+}
+
+.ef-tipo-recebimento {
+  color: var(--cor-sucesso);
+}
+
+.ef-tipo-devolucao {
+  color: var(--cor-texto);
+}
+
+.ef-id {
+  color: var(--cor-texto-suave);
+  font-size: 12px;
+}
+
+.ef-selo {
+  margin-left: 6px;
+}
+
+.ef-riscado {
+  text-decoration: line-through;
+}
+
+.ef-detalhes {
+  color: var(--cor-texto);
+}
+
+.ef-descricao {
+  display: block;
+  margin-top: 2px;
+  color: var(--cor-texto-suave);
+  font-size: 12px;
+}
+
+.ef-sem-estorno {
+  display: inline-block;
+  max-width: 180px;
+  color: var(--cor-texto-suave);
+  font-size: 11px;
+  white-space: normal;
+}
+
+.ef-contador {
+  align-self: flex-end;
+}
+
+.ef-confirmar {
+  align-items: flex-start;
+  min-height: 0;
+}

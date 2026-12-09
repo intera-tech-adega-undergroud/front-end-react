@@ -62,7 +62,7 @@
 
 /* Estilo quando o link está ativo (página atual) */
 .link.active {
-  background: #b7fe56; 
+  background: var(--cor-marca);
   color: var(--bg);  
   font-weight: 500;
   border-radius: 12px;
@@ -71,6 +71,19 @@
 
 .link.active .nav-icon img {
     filter: brightness(0);
+}
+
+/* Avatar do Perfil: é foto, não ícone. Não escurece no item ativo (virava uma bolinha preta sobre o lime). */
+.nav-icon img.nav-avatar {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.link.active .nav-icon img.nav-avatar {
+    filter: none;
+    box-shadow: 0 0 0 2px var(--cor-texto-sobre-marca);
 }
 
 .nav-icon {

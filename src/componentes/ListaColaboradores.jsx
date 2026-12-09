@@ -1,273 +1,280 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
-import { GRUPOS_PERMISSOES } from "../utils/permissoes";
-import "./ListaColaboradores.css";
+import { useEffect, useState } from 'react'
+import api from '../services/api'
+import { temPermissao } from '../utils/permissoes'
+import PermissoesCheckboxes from './PermissoesCheckboxes'
+import './ListaColaboradores.css'
 
-const API_FUNCIONARIOS = "http://localhost:8080/funcionarios";
+// O `api` não anexa o token sozinho: cada chamada envia o cabeçalho, como nas demais telas.
+const autenticacao = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('tokenAdega')}` } })
 
-function formatarTelefone(valor) {
-  const nums = String(valor || "").replace(/\D/g, "").slice(0, 11);
-  if (nums.length <= 2) return nums;
-  if (nums.length <= 6) return `(${nums.slice(0, 2)}) ${nums.slice(2)}`;
-  if (nums.length <= 10) return `(${nums.slice(0, 2)}) ${nums.slice(2, 6)}-${nums.slice(6)}`;
-  return `(${nums.slice(0, 2)}) ${nums.slice(2, 7)}-${nums.slice(7)}`;
+const SENHA_FORTE = /^(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,72}$/
+
+function mensagemDeErro(erro, padrao) {
+  const resposta = erro.response
+  if (!resposta) return 'Erro de conexão com o servidor'
+  if (resposta.status === 401) return 'Sessão expirada, faça login novamente'
+  if (resposta.data?.message) return resposta.data.message
+  if (resposta.status === 403) return 'Você não tem permissão para esta ação'
+  return padrao
 }
 
-function cabecalhos() {
-  return {
-    "Content-Type": "application/json",
-    Authorization: `Bearer ${localStorage.getItem("tokenAdega")}`,
-  };
+function mascararTelefone(valor) {
+  const nums = String(valor ?? '').replace(/\D/g, '').slice(0, 11)
+  if (nums.length <= 2) return nums
+  if (nums.length <= 6) return `(${nums.slice(0, 2)}) ${nums.slice(2)}`
+  if (nums.length <= 10) return `(${nums.slice(0, 2)}) ${nums.slice(2, 6)}-${nums.slice(6)}`
+  return `(${nums.slice(0, 2)}) ${nums.slice(2, 7)}-${nums.slice(7)}`
 }
 
-function ListaColaboradores({ versao = 0 }) {
-  const [funcionarios, setFuncionarios] = useState([]);
-  const [carregando, setCarregando] = useState(true);
-  const [mensagem, setMensagem] = useState("");
+// Lista a equipe e oferece editar, desativar/reativar e definir senha temporária.
+// `versao` muda quando um novo usuário é cadastrado, para recarregar a lista.
+function ListaColaboradores({ versao }) {
+  const [equipe, setEquipe] = useState([])
+  const [carregando, setCarregando] = useState(true)
+  const [erro, setErro] = useState('')
+  const [aviso, setAviso] = useState('')
+  const [recarga, setRecarga] = useState(0)
 
-  const [editando, setEditando] = useState(null);
-  const [salvando, setSalvando] = useState(false);
-  const [erroEdicao, setErroEdicao] = useState("");
-
-  async function carregar() {
-    setCarregando(true);
-    try {
-      const resposta = await fetch(API_FUNCIONARIOS, { headers: cabecalhos() });
-      if (!resposta.ok) throw new Error();
-      setFuncionarios(await resposta.json());
-      setMensagem("");
-    } catch {
-      setMensagem("N\u00e3o foi poss\u00edvel carregar a equipe.");
-    } finally {
-      setCarregando(false);
-    }
-  }
+  const [editando, setEditando] = useState(null)
+  const [formEdicao, setFormEdicao] = useState({ nome: '', celular: '', permissoes: [] })
+  const [redefinindo, setRedefinindo] = useState(null)
+  const [novaSenha, setNovaSenha] = useState('')
+  const [erroModal, setErroModal] = useState('')
+  const [salvando, setSalvando] = useState(false)
 
   useEffect(() => {
-    carregar();
-  }, [versao]);
-
-  function abrirEdicao(funcionario) {
-    setErroEdicao("");
-    setEditando({
-      id: funcionario.id,
-      nome: funcionario.nome || "",
-      sobrenome: funcionario.sobrenome || "",
-      email: funcionario.email || "",
-      celular: formatarTelefone(funcionario.celular),
-      permissoes: funcionario.permissoes || [],
-    });
-  }
-
-  function alternarPermissao(codigo) {
-    setEditando((atual) => ({
-      ...atual,
-      permissoes: atual.permissoes.includes(codigo)
-        ? atual.permissoes.filter((p) => p !== codigo)
-        : [...atual.permissoes, codigo],
-    }));
-  }
-
-  async function salvarEdicao(e) {
-    e.preventDefault();
-    setErroEdicao("");
-
-    if (editando.permissoes.length === 0) {
-      setErroEdicao("Selecione pelo menos uma permiss\u00e3o.");
-      return;
+    let ativo = true
+    api
+      .get('/funcionarios', autenticacao())
+      .then((resposta) => {
+        if (!ativo) return
+        setEquipe(resposta.data)
+        setErro('')
+      })
+      .catch((e) => {
+        if (ativo) setErro(mensagemDeErro(e, 'Não foi possível carregar os usuários'))
+      })
+      .finally(() => {
+        if (ativo) setCarregando(false)
+      })
+    return () => {
+      ativo = false
     }
+  }, [versao, recarga])
 
-    setSalvando(true);
+  const recarregar = () => setRecarga((n) => n + 1)
+
+  const abrirEdicao = (pessoa) => {
+    setErroModal('')
+    setFormEdicao({
+      nome: pessoa.nome ?? '',
+      celular: mascararTelefone(pessoa.celular),
+      permissoes: pessoa.permissoes,
+    })
+    setEditando(pessoa)
+  }
+
+  const salvarEdicao = async (e) => {
+    e.preventDefault()
+    if (!formEdicao.nome.trim()) return setErroModal('Informe o nome')
+    if (formEdicao.permissoes.length === 0) return setErroModal('Selecione pelo menos uma permissão')
+
+    setSalvando(true)
     try {
-      const resposta = await fetch(`${API_FUNCIONARIOS}/${editando.id}`, {
-        method: "PUT",
-        headers: cabecalhos(),
-        body: JSON.stringify({
-          nome: editando.nome.trim(),
-          sobrenome: editando.sobrenome.trim(),
-          email: editando.email.trim(),
-          celular: editando.celular.replace(/\D/g, ""),
-          permissoes: editando.permissoes,
-        }),
-      });
-
-      if (resposta.status === 409) throw new Error("E-mail j\u00e1 cadastrado.");
-      if (resposta.status === 403) throw new Error("Voc\u00ea n\u00e3o pode conceder permiss\u00f5es que n\u00e3o possui.");
-      if (!resposta.ok) throw new Error("N\u00e3o foi poss\u00edvel salvar as altera\u00e7\u00f5es.");
-
-      setEditando(null);
-      setMensagem("Colaborador atualizado com sucesso.");
-      carregar();
-    } catch (erro) {
-      setErroEdicao(erro.message || "Erro de conex\u00e3o com o servidor.");
+      await api.put(`/funcionarios/${editando.id}`, formEdicao, autenticacao())
+      setEditando(null)
+      setAviso('Usuário atualizado')
+      recarregar()
+    } catch (e2) {
+      setErroModal(mensagemDeErro(e2, 'Não foi possível salvar as alterações'))
     } finally {
-      setSalvando(false);
+      setSalvando(false)
     }
   }
 
-  async function alternarStatus(funcionario) {
-    const novoStatus = !funcionario.ativo;
-    const acao = novoStatus ? "ativar" : "desativar";
-    if (!window.confirm(`Deseja ${acao} ${funcionario.nome}?`)) return;
-
+  const alterarSituacao = async (pessoa) => {
+    const desativando = pessoa.ativo
+    if (desativando && !window.confirm(`Desativar ${pessoa.nome}? Ele não conseguirá mais entrar no sistema. O histórico de vendas é mantido.`)) {
+      return
+    }
     try {
-      const resposta = await fetch(`${API_FUNCIONARIOS}/${funcionario.id}/status`, {
-        method: "PATCH",
-        headers: cabecalhos(),
-        body: JSON.stringify({ ativo: novoStatus }),
-      });
-
-      if (resposta.status === 400) {
-        setMensagem("Voc\u00ea n\u00e3o pode desativar a pr\u00f3pria conta.");
-        return;
-      }
-      if (!resposta.ok) {
-        setMensagem("N\u00e3o foi poss\u00edvel alterar o status do colaborador.");
-        return;
-      }
-
-      setMensagem(`Colaborador ${novoStatus ? "ativado" : "desativado"} com sucesso.`);
-      carregar();
-    } catch {
-      setMensagem("Erro de conex\u00e3o com o servidor.");
+      await api.patch(`/funcionarios/${pessoa.id}/${desativando ? 'desativar' : 'reativar'}`, null, autenticacao())
+      setErro('')
+      setAviso(desativando ? 'Usuário desativado' : 'Usuário reativado')
+      recarregar()
+    } catch (e) {
+      setAviso('')
+      setErro(mensagemDeErro(e, 'Não foi possível alterar a situação do usuário'))
     }
   }
+
+  const abrirSenha = (pessoa) => {
+    setErroModal('')
+    setNovaSenha('')
+    setRedefinindo(pessoa)
+  }
+
+  const salvarSenha = async (e) => {
+    e.preventDefault()
+    if (!SENHA_FORTE.test(novaSenha)) {
+      return setErroModal('A senha deve ter de 8 a 72 caracteres, com letra maiúscula, número e caractere especial')
+    }
+
+    setSalvando(true)
+    try {
+      await api.patch(`/funcionarios/${redefinindo.id}/senha`, { novaSenha }, autenticacao())
+      setRedefinindo(null)
+      setAviso('Senha temporária definida. Informe-a ao colaborador.')
+    } catch (e2) {
+      setErroModal(mensagemDeErro(e2, 'Não foi possível redefinir a senha'))
+    } finally {
+      setSalvando(false)
+    }
+  }
+
+  const podeEditar = temPermissao('usuarios_editar')
+  const podeDesativar = temPermissao('usuarios_desativar')
+  const podeRedefinir = temPermissao('usuarios_reset')
 
   return (
-    <div className="lista-colaboradores">
-      <div className="lista-colaboradores-cabecalho">
-        <h2>Equipe cadastrada</h2>
-        <button type="button" onClick={carregar}>Atualizar</button>
+    <section className="eq-secao">
+      <div className="eq-cabecalho">
+        <h2>Equipe</h2>
+        <p>Edite o acesso, desative quem saiu ou defina uma senha temporária.</p>
       </div>
 
-      {mensagem && <p className="lista-colaboradores-mensagem">{mensagem}</p>}
+      {erro && <div className="eq-aviso eq-erro">{erro}</div>}
+      {aviso && <div className="eq-aviso eq-ok">{aviso}</div>}
 
-      {carregando ? (
-        <p>Carregando...</p>
-      ) : (
-        <table className="tabela-colaboradores">
+      <div className="eq-tabela-wrap">
+        <table className="eq-tabela">
           <thead>
             <tr>
               <th>Nome</th>
               <th>E-mail</th>
-              <th>Celular</th>
-              <th>Permiss\u00f5es</th>
-              <th>Status</th>
-              <th>A\u00e7\u00f5es</th>
+              <th>Situação</th>
+              <th>Permissões</th>
+              <th>Ações</th>
             </tr>
           </thead>
           <tbody>
-            {funcionarios.length === 0 && (
+            {carregando && (
               <tr>
-                <td colSpan="6">Nenhum colaborador cadastrado.</td>
+                <td colSpan="5">Carregando…</td>
               </tr>
             )}
-
-            {funcionarios.map((f) => (
-              <tr key={f.id}>
-                <td>{`${f.nome ?? ""} ${f.sobrenome ?? ""}`.trim()}</td>
-                <td>{f.email}</td>
-                <td>{formatarTelefone(f.celular)}</td>
-                <td>{(f.permissoes || []).length}</td>
+            {!carregando && equipe.length === 0 && !erro && (
+              <tr>
+                <td colSpan="5">Nenhum usuário cadastrado.</td>
+              </tr>
+            )}
+            {equipe.map((pessoa) => (
+              <tr key={pessoa.id} className={pessoa.ativo ? '' : 'eq-inativo'}>
+                <td>{pessoa.nome}</td>
+                <td>{pessoa.email}</td>
                 <td>
-                  <span className={`badge-colaborador ${f.ativo ? "ativo" : "inativo"}`}>
-                    {f.ativo ? "Ativo" : "Inativo"}
+                  <span className={pessoa.ativo ? 'eq-selo eq-selo-ativo' : 'eq-selo eq-selo-inativo'}>
+                    {pessoa.ativo ? 'Ativo' : 'Desativado'}
                   </span>
                 </td>
-                <td>
-                  <button type="button" onClick={() => abrirEdicao(f)}>Editar</button>
-                  <button type="button" onClick={() => alternarStatus(f)}>
-                    {f.ativo ? "Desativar" : "Ativar"}
-                  </button>
+                <td>{pessoa.permissoes.length}</td>
+                <td className="eq-acoes">
+                  {podeEditar && (
+                    <button type="button" onClick={() => abrirEdicao(pessoa)}>
+                      Editar
+                    </button>
+                  )}
+                  {podeRedefinir && (
+                    <button type="button" onClick={() => abrirSenha(pessoa)}>
+                      Senha
+                    </button>
+                  )}
+                  {podeDesativar && (
+                    <button type="button" className={pessoa.ativo ? 'eq-perigo' : ''} onClick={() => alterarSituacao(pessoa)}>
+                      {pessoa.ativo ? 'Desativar' : 'Reativar'}
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+      </div>
+
+      {editando && (
+        <div className="eq-fundo" onClick={() => setEditando(null)}>
+          <form className="eq-modal" onClick={(e) => e.stopPropagation()} onSubmit={salvarEdicao}>
+            <h3>Editar {editando.email}</h3>
+            {erroModal && <div className="eq-aviso eq-erro">{erroModal}</div>}
+
+            <div className="eq-linha">
+              <label>
+                Nome
+                <input
+                  value={formEdicao.nome}
+                  maxLength={45}
+                  onChange={(e) => setFormEdicao({ ...formEdicao, nome: e.target.value })}
+                />
+              </label>
+              <label>
+                Telefone
+                <input
+                  value={formEdicao.celular}
+                  onChange={(e) => setFormEdicao({ ...formEdicao, celular: mascararTelefone(e.target.value) })}
+                />
+              </label>
+            </div>
+
+            <PermissoesCheckboxes
+              selecionadas={formEdicao.permissoes}
+              onAlterar={(permissoes) => setFormEdicao({ ...formEdicao, permissoes })}
+            />
+
+            <div className="eq-botoes">
+              <button type="button" onClick={() => setEditando(null)}>
+                Cancelar
+              </button>
+              <button type="submit" className="eq-primario" disabled={salvando}>
+                Salvar
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
-      {editando &&
-        createPortal(
-          <div className="modal-fundo-colaborador">
-            <form className="modal-colaborador" onSubmit={salvarEdicao}>
-              <h3>Editar colaborador</h3>
+      {redefinindo && (
+        <div className="eq-fundo" onClick={() => setRedefinindo(null)}>
+          <form className="eq-modal eq-modal-estreito" onClick={(e) => e.stopPropagation()} onSubmit={salvarSenha}>
+            <h3>Senha temporária de {redefinindo.nome}</h3>
+            {erroModal && <div className="eq-aviso eq-erro">{erroModal}</div>}
 
-              <div className="campos-colaborador">
-                <label>
-                  Nome
-                  <input
-                    required
-                    value={editando.nome}
-                    onChange={(e) => setEditando({ ...editando, nome: e.target.value })}
-                  />
-                </label>
+            <label>
+              Nova senha
+              <input
+                type="text"
+                autoComplete="off"
+                value={novaSenha}
+                onChange={(e) => setNovaSenha(e.target.value)}
+              />
+            </label>
+            <p className="eq-dica">
+              Mínimo de 8 caracteres, com letra maiúscula, número e caractere especial. Combine a troca com o
+              colaborador: o acesso atual dele continua valendo até ele entrar de novo.
+            </p>
 
-                <label>
-                  Sobrenome
-                  <input
-                    required
-                    value={editando.sobrenome}
-                    onChange={(e) => setEditando({ ...editando, sobrenome: e.target.value })}
-                  />
-                </label>
-
-                <label>
-                  E-mail
-                  <input
-                    type="email"
-                    required
-                    value={editando.email}
-                    onChange={(e) => setEditando({ ...editando, email: e.target.value })}
-                  />
-                </label>
-
-                <label>
-                  Celular
-                  <input
-                    required
-                    value={editando.celular}
-                    onChange={(e) =>
-                      setEditando({ ...editando, celular: formatarTelefone(e.target.value) })
-                    }
-                  />
-                </label>
-              </div>
-
-              <fieldset className="permissoes-colaborador">
-                <legend>Permiss\u00f5es</legend>
-                {GRUPOS_PERMISSOES.map((grupo) => (
-                  <div key={grupo.titulo} className="grupo-permissoes-colaborador">
-                    <strong>{grupo.titulo}</strong>
-                    {grupo.opcoes.map((opcao) => (
-                      <label key={opcao.codigo} className="check-colaborador">
-                        <input
-                          type="checkbox"
-                          checked={editando.permissoes.includes(opcao.codigo)}
-                          onChange={() => alternarPermissao(opcao.codigo)}
-                        />
-                        <span>{opcao.rotulo}</span>
-                      </label>
-                    ))}
-                  </div>
-                ))}
-              </fieldset>
-
-              {erroEdicao && <p className="erro-colaborador" role="alert">{erroEdicao}</p>}
-
-              <div className="acoes-colaborador">
-                <button type="button" onClick={() => setEditando(null)} disabled={salvando}>
-                  Cancelar
-                </button>
-                <button type="submit" disabled={salvando}>
-                  {salvando ? "Salvando..." : "Salvar"}
-                </button>
-              </div>
-            </form>
-          </div>,
-          document.body
-        )}
-    </div>
-  );
+            <div className="eq-botoes">
+              <button type="button" onClick={() => setRedefinindo(null)}>
+                Cancelar
+              </button>
+              <button type="submit" className="eq-primario" disabled={salvando}>
+                Definir senha
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </section>
+  )
 }
 
-export default ListaColaboradores;
+export default ListaColaboradores

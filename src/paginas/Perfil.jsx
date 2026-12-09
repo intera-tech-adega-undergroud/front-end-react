@@ -1,72 +1,123 @@
-
 import { useState } from 'react';
-import '../paginas/Colaboradores.css';
+import api, { textoDoErro } from '../services/api';
+import { usuarioLogado } from '../utils/sessao';
+import './Perfil.css';
 
-function PerfilPage({ nomeUsuario, cargoUsuario, avatarSrc, onUpdate }) {
-  const [nome, setNome] = useState(nomeUsuario || '');
-  const [avatar, setAvatar] = useState(avatarSrc || '');
+// Nome do usuário logado (mesma fonte do Header), só leitura: nome e foto não são gravados.
+// Não há campo "Função": o banco não tem cargo. O que é gravado aqui é só a troca de senha.
+function mensagemDoErro(erro) {
+  const data = erro?.response?.data;
+  if (data && typeof data === 'object') {
+    return data.message ?? data.mensagem ?? data.erro ?? textoDoErro(data);
+  }
+  return textoDoErro(data);
+}
+
+function PerfilPage({ avatarSrc }) {
+  const [nome] = useState(() => usuarioLogado().nome);
   const [senhaAtual, setSenhaAtual] = useState('');
   const [novaSenha, setNovaSenha] = useState('');
   const [confirmarSenha, setConfirmarSenha] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
+  const [sucesso, setSucesso] = useState('');
 
-  const handleAvatarChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onload = (ev) => setAvatar(ev.target.result);
-      reader.readAsDataURL(file);
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (salvando) return;
+    setErro('');
+    setSucesso('');
+
+    if (!senhaAtual || !novaSenha || !confirmarSenha) {
+      setErro('Preencha a senha atual, a nova senha e a confirmação.');
+      return;
+    }
+    if (novaSenha !== confirmarSenha) {
+      setErro('A nova senha e a confirmação não conferem.');
+      return;
+    }
+    if (novaSenha === senhaAtual) {
+      setErro('A nova senha deve ser diferente da atual.');
+      return;
+    }
+
+    try {
+      setSalvando(true);
+      const token = localStorage.getItem('tokenAdega');
+      await api.patch('/funcionarios/me/senha', { senhaAtual, novaSenha }, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setSenhaAtual('');
+      setNovaSenha('');
+      setConfirmarSenha('');
+      setSucesso('Senha alterada com sucesso.');
+    } catch (falha) {
+      // Sem logar o erro inteiro: a configuração da requisição contém as senhas.
+      const status = falha?.response?.status;
+      const detalhe = mensagemDoErro(falha);
+      setErro(
+        status === 400 && detalhe
+          ? detalhe
+          : status === 403
+            ? detalhe || 'Você não tem permissão para alterar a senha.'
+            : 'Não foi possível alterar a senha. Tente novamente.'
+      );
+    } finally {
+      setSalvando(false);
     }
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    alert('Perfil atualizado! (mock)');
-  };
-
   return (
-    <div className="wrap perfil-no-scroll">
-      <div className="card" style={{ maxWidth: 900, margin: '48px auto 0 auto' }}>
-        <form className="grid" onSubmit={handleSubmit}>
-          <div className="col" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minWidth: 220 }}>
-            <img src={avatar} alt="Avatar" style={{ width: 120, height: 120, borderRadius: '50%', objectFit: 'cover', border: '3px solid #4ade80', marginBottom: 12 }} />
-            <input type="file" accept="image/*" onChange={handleAvatarChange} style={{ marginTop: 10 }} />
+    <section className="pagina perfil-pagina">
+      <header className="cabecalho-pagina">
+        <div>
+          <h1>Meu Perfil</h1>
+        </div>
+      </header>
+
+      <form className="cartao perfil" onSubmit={handleSubmit}>
+        <div className="perfil-avatar">
+          <img className="perfil-avatar-imagem" src={avatarSrc || ''} alt="Avatar" />
+        </div>
+
+        <div className="perfil-secoes">
+          <fieldset className="perfil-secao">
+            <legend>Dados</legend>
+            <label className="campo">
+              Nome
+              <input type="text" value={nome} readOnly />
+            </label>
+          </fieldset>
+
+          <fieldset className="perfil-secao">
+            <legend>Alterar senha</legend>
+            <div className="grade-campos">
+              <label className="campo">
+                Senha atual
+                <input type="password" autoComplete="current-password" placeholder="Senha atual" value={senhaAtual} onChange={e => setSenhaAtual(e.target.value)} />
+              </label>
+              <label className="campo">
+                Nova senha
+                <input type="password" autoComplete="new-password" placeholder="Nova senha" value={novaSenha} onChange={e => setNovaSenha(e.target.value)} />
+              </label>
+              <label className="campo campo-inteiro">
+                Confirmar nova senha
+                <input type="password" autoComplete="new-password" placeholder="Confirmar nova senha" value={confirmarSenha} onChange={e => setConfirmarSenha(e.target.value)} />
+              </label>
+            </div>
+          </fieldset>
+
+          {erro && <p className="aviso aviso-perigo" role="alert">{erro}</p>}
+          {sucesso && <p className="aviso aviso-sucesso" role="status">{sucesso}</p>}
+
+          <div className="perfil-acoes">
+            <button type="submit" className="btn-primario" disabled={salvando}>
+              {salvando ? 'Salvando...' : 'Alterar senha'}
+            </button>
           </div>
-          <div className="col">
-            <div className="section-title">Meu Perfil</div>
-            <div className="row one">
-              <div style={{ width: '100%' }}>
-                <label>Nome</label>
-                <input type="text" value={nome} onChange={e => setNome(e.target.value)} />
-              </div>
-            </div>
-            <div className="row one">
-              <div style={{ width: '100%' }}>
-                <label>Função</label>
-                <input type="text" value={cargoUsuario} disabled />
-              </div>
-            </div>
-            <div className="section-title" style={{ marginTop: 24 }}>Alterar senha</div>
-            <div className="row">
-              <div>
-                <label>Senha atual</label>
-                <input type="password" placeholder="Senha atual" value={senhaAtual} onChange={e => setSenhaAtual(e.target.value)} />
-              </div>
-              <div>
-                <label>Nova senha</label>
-                <input type="password" placeholder="Nova senha" value={novaSenha} onChange={e => setNovaSenha(e.target.value)} />
-              </div>
-            </div>
-            <div className="row one">
-              <div style={{ width: '100%' }}>
-                <label>Confirmar nova senha</label>
-                <input type="password" placeholder="Confirmar nova senha" value={confirmarSenha} onChange={e => setConfirmarSenha(e.target.value)} />
-              </div>
-            </div>
-            <button type="submit" className="btn primary" style={{ marginTop: 24, width: '100%' }}>Salvar alterações</button>
-          </div>
-        </form>
-      </div>
-    </div>
+        </div>
+      </form>
+    </section>
   );
 }
 

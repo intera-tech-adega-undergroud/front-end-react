@@ -1,0 +1,138 @@
+/* Composição do combo: usa a moldura do histórico de preços (hp-*). */
+.cc-modal {
+  width: min(640px, 94vw);
+}
+
+.cc-nota {
+  margin: 0;
+  color: var(--cor-texto-suave);
+  font-size: 13px;
+}
+
+.cc-sucesso {
+  background: rgba(74, 222, 128, 0.12);
+  border: 1px solid rgba(74, 222, 128, 0.5);
+}
+
+.cc-selo-inativo {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  border-radius: 999px;
+  color: var(--cor-perigo);
+  font-size: 11px;
+}
+
+.cc-acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.cc-primario,
+.cc-secundario {
+  padding: 9px 16px;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cc-primario {
+  border: 0;
+  background: var(--cor-marca);
+  color: var(--cor-texto-sobre-marca);
+}
+
+.cc-secundario {
+  border: 1px solid var(--cor-borda);
+  background: transparent;
+  color: var(--cor-texto-suave);
+}
+
+.cc-primario:disabled,
+.cc-secundario:disabled,
+.cc-link:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cc-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cor-marca);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.cc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cc-linhas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cc-campos {
+  display: grid;
+  grid-template-columns: 1fr 90px 36px;
+  gap: 8px;
+}
+
+/* Drink: seletor "Unidades | ml" antes do produto. */
+.cc-campos-drink {
+  grid-template-columns: 104px 1fr 90px 36px;
+}
+
+.cc-campos select,
+.cc-campos input {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 8px;
+  outline: none;
+  background: #303740;
+  color: var(--cor-texto);
+  font: inherit;
+  font-size: 13px;
+}
+
+.cc-campos select:focus,
+.cc-campos input:focus {
+  border-color: var(--cor-marca);
+}
+
+.cc-campos select[aria-invalid="true"] {
+  border-color: var(--cor-perigo);
+}
+
+.cc-remover {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cor-perigo);
+  cursor: pointer;
+}
+
+.cc-erro-linha {
+  display: block;
+  margin-top: 3px;
+  color: var(--cor-perigo);
+  font-size: 12px;
+}

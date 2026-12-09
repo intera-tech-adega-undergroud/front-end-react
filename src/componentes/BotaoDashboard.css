@@ -9,12 +9,12 @@
 }
 
 .btn-dashboard:hover {
-    background-color: #b7fe56;
+    background-color: var(--cor-marca);
     color: rgb(29, 31, 31);
 }
 
 .btn-dashboard.active {
-    background-color: #b7fe56;
+    background-color: var(--cor-marca);
     color: rgb(29, 31, 31);
 }
 

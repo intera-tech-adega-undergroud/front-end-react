@@ -1,0 +1,399 @@
+.dv-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.dv-modal {
+  width: min(640px, 94vw);
+  max-height: 90vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 22px;
+  background: var(--cor-superficie-2);
+  border: 1px solid var(--cor-borda);
+  border-radius: 14px;
+  color: var(--cor-texto);
+  font-family: Arial, Helvetica, sans-serif;
+  box-sizing: border-box;
+}
+
+.dv-cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dv-cabecalho h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.dv-modal h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: var(--cor-texto-suave);
+}
+
+.dv-fechar {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cor-texto-suave);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.dv-fechar:hover {
+  border-color: var(--cor-marca);
+  color: var(--cor-marca);
+}
+
+.dv-resumo {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 10px 20px;
+  margin: 0;
+}
+
+.dv-resumo dt,
+.dv-totais dt {
+  color: var(--cor-texto-suave);
+  font-size: 12px;
+}
+
+.dv-resumo dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+}
+
+.dv-cancelada {
+  color: var(--cor-perigo);
+  font-weight: 700;
+}
+
+.dv-tabela-wrap {
+  overflow-x: auto;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+}
+
+.dv-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.dv-tabela th,
+.dv-tabela td {
+  padding: 9px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.dv-tabela th {
+  color: var(--cor-texto-suave);
+  font-weight: 600;
+}
+
+.dv-tabela tr:last-child td {
+  border-bottom: 0;
+}
+
+.dv-tabela .dv-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.dv-vazio {
+  color: var(--cor-texto-suave);
+  text-align: center !important;
+}
+
+.dv-desconto-por dd {
+  color: var(--cor-texto-suave);
+  font-size: 13px;
+}
+
+.dv-totais {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  margin: 0;
+}
+
+.dv-totais div {
+  display: flex;
+  gap: 16px;
+  align-items: baseline;
+}
+
+.dv-totais dd {
+  margin: 0;
+  min-width: 110px;
+  text-align: right;
+  font-size: 14px;
+}
+
+.dv-total dt {
+  color: var(--cor-texto);
+  font-weight: 700;
+}
+
+.dv-total dd {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--cor-sucesso);
+}
+
+.dv-info {
+  margin: 0;
+  font-size: 14px;
+  color: var(--cor-texto-suave);
+  line-height: 1.5;
+}
+
+.dv-nota {
+  color: var(--cor-texto-suave);
+  font-size: 12px;
+}
+
+.dv-erro,
+.dv-aviso {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.dv-erro {
+  background: rgba(255, 59, 48, 0.12);
+  border: 1px solid rgba(255, 59, 48, 0.5);
+}
+
+.dv-aviso {
+  background: rgba(250, 204, 21, 0.1);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: var(--cor-alerta);
+}
+
+.dv-cancelamento {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px 20px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  border-radius: 10px;
+  background: rgba(248, 113, 113, 0.08);
+}
+
+.dv-cancelamento dt {
+  color: var(--cor-perigo);
+  font-size: 12px;
+}
+
+.dv-cancelamento dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.dv-cancelamento-motivo {
+  grid-column: 1 / -1;
+}
+
+.dv-form-acao {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 10px;
+}
+
+.dv-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--cor-texto-suave);
+  font-size: 13px;
+}
+
+.dv-obrigatorio,
+.dv-campo-erro {
+  color: var(--cor-perigo);
+}
+
+.dv-campo-erro {
+  font-size: 12px;
+}
+
+.dv-campo textarea[aria-invalid="true"] {
+  border-color: var(--cor-perigo);
+}
+
+.dv-campo textarea,
+.dv-campo select {
+  padding: 9px 12px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 8px;
+  outline: none;
+  background: #303740;
+  color: var(--cor-texto);
+  font: inherit;
+  resize: vertical;
+}
+
+.dv-campo textarea:focus,
+.dv-campo select:focus {
+  border-color: var(--cor-marca);
+}
+
+.dv-acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.dv-btn-perigo,
+.dv-btn-secundario {
+  padding: 9px 18px;
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dv-btn-perigo {
+  border: 1px solid var(--cor-perigo);
+  background: transparent;
+  color: var(--cor-perigo);
+}
+
+.dv-btn-perigo:hover:not(:disabled) {
+  background: rgba(248, 113, 113, 0.12);
+}
+
+.dv-btn-secundario {
+  border: 1px solid var(--cor-borda);
+  background: transparent;
+  color: var(--cor-texto-suave);
+}
+
+.dv-btn-primario {
+  padding: 9px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--cor-marca);
+  color: var(--cor-texto-sobre-marca);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dv-btn-perigo:disabled,
+.dv-btn-secundario:disabled,
+.dv-btn-primario:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.dv-sucesso {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  background: var(--cor-sucesso-fundo);
+  border: 1px solid rgba(74, 222, 128, 0.45);
+}
+
+.dv-tabela-devolucao input[type='number'] {
+  width: 90px;
+  padding: 6px 8px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 6px;
+  outline: none;
+  background: #303740;
+  color: var(--cor-texto);
+  font: inherit;
+  text-align: right;
+}
+
+.dv-tabela-devolucao input[type='number']:focus {
+  border-color: var(--cor-marca);
+}
+
+.dv-tabela-devolucao input:disabled {
+  opacity: 0.45;
+}
+
+.dv-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.dv-check input {
+  accent-color: var(--cor-marca);
+}
+
+.dv-total-devolucao {
+  margin: 0;
+  text-align: right;
+  font-size: 14px;
+  color: var(--cor-texto-suave);
+}
+
+.dv-total-devolucao strong {
+  color: var(--cor-texto);
+  font-size: 16px;
+}
+
+/* Promoções (D-Q): preço cheio riscado e nome da promoção por item */
+.dv-promo-nome {
+  display: block;
+  color: var(--cor-sucesso);
+  font-size: 11px;
+}
+
+.dv-preco-cheio {
+  display: block;
+  color: var(--cor-texto-suave);
+  font-size: 11px;
+}
+
+.dv-promocoes dt,
+.dv-promocoes dd {
+  color: var(--cor-sucesso);
+  font-size: 0.9em;
+}
+
+/* Devolução: item que não pode voltar ao estoque (409 do item 15) */
+.dv-aviso-item {
+  display: block;
+  margin-top: 4px;
+  color: var(--cor-alerta);
+  font-size: 12px;
+}
+
+.dv-link {
+  display: inline;
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cor-marca);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

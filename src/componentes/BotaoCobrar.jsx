@@ -1,9 +1,8 @@
-import "./BotaoCobrar.css";
-
+// Ação primária da linha de fiado (classes base em estilos/componentes.css).
 function BotaoCobrar({ onClick }) {
 
   return (
-    <button className="btn-cobrar" onClick={onClick}>
+    <button type="button" className="btn-primario btn-pequeno" onClick={onClick}>
       Cobrar
     </button>
   );

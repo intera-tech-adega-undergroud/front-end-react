@@ -1,0 +1,107 @@
+/* Cobrar fiado (D-T): moldura .modal, .campo, .aviso e botões vêm de estilos/componentes.css. */
+.cf-resumo p {
+  margin: 0 0 var(--espaco-1);
+  color: var(--cor-texto);
+}
+
+.cf-compras {
+  padding: var(--espaco-3) var(--espaco-4);
+  border: 1px solid var(--cor-borda);
+  border-radius: var(--raio-campo);
+  background: var(--cor-superficie-2);
+}
+
+.cf-compras h3 {
+  margin: 0 0 var(--espaco-2);
+  font-size: 14px;
+}
+
+.cf-compras ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cf-compras li {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--espaco-2) 0;
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.cf-compras li:last-child {
+  border-bottom: 0;
+}
+
+.cf-campos {
+  display: grid;
+  gap: var(--espaco-3);
+}
+
+.cf-contador {
+  align-self: flex-end;
+  color: var(--cor-texto-suave);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.cf-info {
+  margin: 0;
+  color: var(--cor-texto-suave);
+  font-size: var(--fonte-pequena);
+}
+
+.cf-link {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cor-texto);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.cf-comprovante {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espaco-2);
+  margin: 0;
+}
+
+.cf-comprovante div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--espaco-4);
+  padding-bottom: var(--espaco-2);
+  border-bottom: 1px solid var(--cor-borda);
+}
+
+.cf-comprovante dt {
+  color: var(--cor-texto-suave);
+}
+
+.cf-comprovante dd {
+  margin: 0;
+  color: var(--cor-texto);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.cf-comprovante .cf-destaque {
+  color: var(--cor-marca);
+  font-weight: 700;
+}
+
+.cf-comprovante .cf-saldo {
+  border-bottom: 0;
+}
+
+.cf-quitado {
+  margin-left: var(--espaco-2);
+  padding: 1px 8px;
+  border-radius: var(--raio-pilula);
+  background: var(--cor-sucesso-fundo);
+  color: var(--cor-sucesso);
+  font-size: 12px;
+}

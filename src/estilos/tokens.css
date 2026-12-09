@@ -1,0 +1,57 @@
+/*
+ * Tokens de design da aplicação (cores, raios, espaços). Importado uma vez em main.jsx.
+ * Regra: só consolidar cores que já existiam nas telas, sem inventar novas.
+ * - Um único verde de ação: a marca (#b7fe56) com texto escuro (#0f1115).
+ * - #4ade80 (--cor-sucesso) só para status positivo; vermelho (--cor-perigo) só para perigo.
+ * Os :root antigos de NavBar.css, Colaboradores.css e Login.css continuam (nomes diferentes, sem conflito)
+ * até essas telas migrarem.
+ */
+:root {
+  /* A aplicação é toda escura: barras de rolagem e controles nativos (date, select) também. */
+  color-scheme: dark;
+
+  /* Superfícies */
+  --cor-fundo: #0b0d10;
+  --cor-superficie: #111318;
+  --cor-superficie-2: #191d23;
+  --cor-borda: #2a2d33;
+
+  /* Texto */
+  --cor-texto: #e8eaed;
+  --cor-texto-suave: #a6adb7;
+  --cor-texto-sobre-marca: #0f1115;
+
+  /* Marca e estados */
+  --cor-marca: #b7fe56;
+  --cor-marca-hover: #9fe83b;
+  --cor-sucesso: #4ade80;
+  --cor-alerta: #fde68a;
+  --cor-perigo: #f87171;
+
+  /* Fundos translúcidos dos estados (mesmas cores acima, com transparência) */
+  --cor-marca-fundo: rgba(183, 254, 86, 0.12);
+  --cor-sucesso-fundo: rgba(74, 222, 128, 0.12);
+  --cor-alerta-fundo: rgba(253, 230, 138, 0.12);
+  --cor-perigo-fundo: rgba(248, 113, 113, 0.12);
+  --cor-sobreposicao: rgba(0, 0, 0, 0.65);
+
+  /* Forma */
+  --raio: 12px;
+  --raio-campo: 8px;
+  --raio-pilula: 999px;
+  --sombra: 0 12px 32px rgba(0, 0, 0, 0.5);
+
+  /* Espaços */
+  --espaco-1: 4px;
+  --espaco-2: 8px;
+  --espaco-3: 12px;
+  --espaco-4: 16px;
+  --espaco-5: 24px;
+
+  /* Layout e tipografia */
+  --largura-max: 1400px;
+  --altura-header: 62px;
+  --fonte: Arial, Helvetica, sans-serif;
+  --fonte-pequena: 13px;
+  --fonte-base: 14px;
+}

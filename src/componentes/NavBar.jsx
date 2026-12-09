@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { LogOut } from 'lucide-react'
+import { ClipboardList, History, LogOut, Tag } from 'lucide-react'
 import iconProduto from "../assets/iconProdutos.svg";
 import iconPerdas from "../assets/iconPerdas.svg"
 import iconDashboard from "../assets/iconDashboard.svg";
@@ -13,7 +13,7 @@ import { NavLink as RouterNavLink, useNavigate } from 'react-router-dom';
 import './NavBar.css'
 import { temPermissao } from '../utils/permissoes'
 
-function SystemLayout({ onLogout, nomeUsuario, cargoUsuario, avatarUsuario }) {
+function SystemLayout({ onLogout, avatarUsuario }) {
   // Para navegação programática ao clicar no header
   const navigate = useNavigate();
   const handlePerfilClick = () => navigate('/perfil');
@@ -77,21 +77,57 @@ function SystemLayout({ onLogout, nomeUsuario, cargoUsuario, avatarUsuario }) {
           </NavLink>
           )}
 
+          {(temPermissao('caixa_abrir_fechar') || temPermissao('caixa_movimentar')) && (
+          <NavLink 
+            className={({ isActive }) => isActive ? 'link active' : 'link'} 
+            to="/caixas"
+          >
+            <span className="nav-icon">
+            <img src={iconMoney} alt="Ícone de turnos de caixa" />
+            </span>
+              Abrir/Fechar caixa
+          </NavLink>
+          )}
+
           {temPermissao('vendas_historico') && (
-          <NavLink
-            className={({ isActive }) => isActive ? 'link active' : 'link'}
+          <NavLink 
+            className={({ isActive }) => isActive ? 'link active' : 'link'} 
             to="/historico-vendas"
           >
             <span className="nav-icon">
-            <img src={iconMoney} alt="Ícone de histórico de vendas" />
+              <History size={20} aria-hidden="true" />
             </span>
               Histórico de vendas
           </NavLink>
           )}
 
+          {temPermissao('estoque_historico') && (
+          <NavLink 
+            className={({ isActive }) => isActive ? 'link active' : 'link'} 
+            to="/historico-estoque"
+          >
+            <span className="nav-icon">
+              <ClipboardList size={20} aria-hidden="true" />
+            </span>
+              Histórico de estoque
+          </NavLink>
+          )}
+
+          {temPermissao('produtos_ver') && (
+          <NavLink
+            className={({ isActive }) => isActive ? 'link active' : 'link'}
+            to="/promocoes"
+          >
+            <span className="nav-icon">
+              <Tag size={20} aria-hidden="true" />
+            </span>
+              Promoções
+          </NavLink>
+          )}
+
           <hr />
           
-          {temPermissao('usuarios_criar') && (
+          {temPermissao('usuarios_ver') && (
           <NavLink 
             className={({ isActive }) => isActive ? 'link active' : 'link'} 
             to="/colaboradores"
@@ -99,7 +135,7 @@ function SystemLayout({ onLogout, nomeUsuario, cargoUsuario, avatarUsuario }) {
             <span className="nav-icon">
               <img src={iconColaboradores} alt="Ícone de Colaboradores" />
             </span>
-            Cadastrar Colaborador
+            Colaboradores
           </NavLink>
           )}
           <RouterNavLink 
@@ -107,7 +143,7 @@ function SystemLayout({ onLogout, nomeUsuario, cargoUsuario, avatarUsuario }) {
             to="/perfil"
           >
             <span className="nav-icon">
-              <img src={avatarUsuario || avatarPadrao} alt="Ícone de Perfil" style={{width: 24, height: 24, borderRadius: '50%'}} />
+              <img className="nav-avatar" src={avatarUsuario || avatarPadrao} alt="Ícone de Perfil" />
             </span>
             Perfil
           </RouterNavLink>
@@ -124,8 +160,6 @@ function SystemLayout({ onLogout, nomeUsuario, cargoUsuario, avatarUsuario }) {
 
       <main className="page-content">
         <Header
-          nomeUsuario={nomeUsuario || 'Usuario'}
-          cargoUsuario={cargoUsuario || 'Colaborador'}
           avatarSrc={avatarUsuario || avatarPadrao}
           onPerfilClick={handlePerfilClick}
         />

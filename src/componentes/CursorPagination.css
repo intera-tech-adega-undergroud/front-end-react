@@ -1,0 +1,28 @@
+.cp-paginacao {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  color: var(--cor-texto-suave);
+  font-size: 14px;
+}
+
+.cp-paginacao button {
+  padding: 9px 18px;
+  border: 1px solid var(--cor-borda);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cor-texto-suave);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cp-paginacao button:hover:not(:disabled) {
+  border-color: var(--cor-texto-suave);
+}
+
+.cp-paginacao button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

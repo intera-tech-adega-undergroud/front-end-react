@@ -1,0 +1,8 @@
+/* Linha da tabela de fiado (classes base em estilos/componentes.css). */
+.linha-fiado-cliente {
+  font-weight: 600;
+}
+
+.linha-fiado-saldo {
+  font-weight: 700;
+}

@@ -5,6 +5,30 @@ import Buscar from "../componentes/Buscar";
 import iconCaixaEstoque from "../assets/iconCaixaEstoque.png";
 import "../paginas/Produtos.css";
 import iconCaixa from "../assets/iconCaixa.png";
+import api, { textoDoErro, API_TIMEOUT_UPLOAD_MS } from "../services/api";
+import "../paginas/ProdutosFiltros.css";
+
+const CATEGORIAS = [
+  { valor: "BEBIDA_UNIDADE", rotulo: "Bebida Unidade" },
+  { valor: "BEBIDA_FRACIONADA", rotulo: "Bebida Fracionada" },
+  { valor: "DIVERSOS", rotulo: "Diversos" },
+  { valor: "DRINK", rotulo: "Dose" },
+  { valor: "COMBO", rotulo: "Combo" },
+];
+
+function rotuloCategoria(valor) {
+  return CATEGORIAS.find((c) => c.valor === valor)?.rotulo || "Sem categoria";
+}
+
+function statusEstoque(produto) {
+  const saldo = Number(produto.qtdUnidade || 0);
+  const minimo = Number(produto.qtdMinima || 0);
+
+  if (saldo < 0) return { rotulo: "Negativo", classe: "status-negativo" };
+  if (saldo === 0) return { rotulo: "Zerado", classe: "status-zerado" };
+  if (saldo <= minimo) return { rotulo: "Baixo", classe: "status-baixo" };
+  return { rotulo: "OK", classe: "status-ok" };
+}
 
 function ProductsPage() {
   const [produtos, setProdutos] = useState([]);
@@ -26,6 +50,11 @@ function ProductsPage() {
 
   const [confirmarSaidaNF, setConfirmarSaidaNF] = useState(false);
   const [paginaAtual, setPaginaAtual] = useState(1);
+
+  const [busca, setBusca] = useState("");
+  const [filtroCategoria, setFiltroCategoria] = useState("");
+  const [filtroEstoque, setFiltroEstoque] = useState("TODOS");
+  const [dropdownReposicao, setDropdownReposicao] = useState(false);
 
   const produtosPorPagina = 5;
 
@@ -61,23 +90,17 @@ function ProductsPage() {
   const token = localStorage.getItem("tokenAdega");
 
     try {
-      const resposta = await fetch("http://localhost:8080/produtos", {
-        method: "GET",
+      const resposta = await api.get("/produtos", {
         headers: {
-          "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
       });
-
-      if (!resposta.ok) {
-        const erroTexto = await resposta.text();
-        console.log("STATUS PRODUTOS:", resposta.status);
-        console.log("ERRO BACKEND PRODUTOS:", erroTexto);
-        throw new Error("Erro ao buscar produtos");
-      }
-      const dados = await resposta.json();
-      setProdutos(dados);
+      setProdutos(resposta.data);
     } catch (error) {
+      if (error.response) {
+        console.log("STATUS PRODUTOS:", error.response.status);
+        console.log("ERRO BACKEND PRODUTOS:", textoDoErro(error.response.data));
+      }
       console.error("Erro de conexão com o servidor.", error);
       setMensagem("Erro ao carregar produtos.");
     }
@@ -86,18 +109,6 @@ function ProductsPage() {
   useEffect(() => {
     carregarProdutos();
   }, []);
-
-  async function buscar(texto) {
-    if (!texto.trim()) {
-      carregarProdutos();
-      return;
-    }
-
-    const filtrados = produtos.filter((p) =>
-      p.nome.toLowerCase().includes(texto.toLowerCase())
-    );
-    setProdutos(filtrados);
-  }
 
   async function abrirModalEditar(idProduto) {
     const produto = produtos.find((p) => p.idProduto === idProduto);
@@ -111,6 +122,7 @@ function ProductsPage() {
         qtdMinima: produto.qtdMinima || "",
         qtdUnidade: produto.qtdUnidade || "",
         categoria: produto.categoria?.categoria || produto.categoria || "",
+        imagemUrl: produto.imagemUrl || "",
         idProduto: idProduto,
       });
       setModalEditar(true);
@@ -128,24 +140,15 @@ function ProductsPage() {
       qtdMinima: Number(formEditar.qtdMinima),
       qtdUnidade: Number(formEditar.qtdUnidade),
       categoria: formEditar.categoria,
+      imagemUrl: formEditar.imagemUrl?.trim() || null,
     };
 
     try {
-      const resposta = await fetch(
-        `http://localhost:8080/produtos/${formEditar.idProduto}`,
-        {
-          method: "PUT",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(produto),
-        }
-      );
-
-      if (!resposta.ok) {
-        throw new Error("Erro ao editar produto");
-      }
+      await api.put(`/produtos/${formEditar.idProduto}`, produto, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
 
       setModalEditar(false);
       setMensagem("Produto editado com sucesso!");
@@ -179,17 +182,11 @@ function ProductsPage() {
     const id = produtoParaExcluir.idProduto;
 
     try {
-      const resposta = await fetch(`http://localhost:8080/produtos/${id}`, {
-        method: "DELETE",
+      await api.delete(`/produtos/${id}`, {
         headers: {
-          "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
       });
-
-      if (!resposta.ok) {
-        throw new Error("Erro ao deletar produto no servidor.");
-      }
 
       setMensagem("Produto excluído com sucesso!");
       setModalExcluir(false);
@@ -219,30 +216,25 @@ function ProductsPage() {
       qtdMinima: Number(formAdicionar.qtdMinima),
       qtdUnidade: Number(formAdicionar.qtdUnidade || 0),
       categoria: formAdicionar.categoria,
+      imagemUrl: formAdicionar.imagemUrl?.trim() || null,
     };
 
     console.log("PRODUTO ENVIADO:", produto);
 
     try {
-      const resposta = await fetch("http://localhost:8080/produtos", {
-        method: "POST",
+      await api.post("/produtos", produto, {
         headers: {
-          "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(produto),
       });
-
-      if (!resposta.ok) {
-        const erroTexto = await resposta.text();
-        console.log("ERRO BACKEND:", erroTexto);
-        throw new Error("Erro ao cadastrar produto");
-      }
 
       setMensagem("Produto cadastrado com sucesso!");
       setModalAdicionar(false);
       carregarProdutos();
     } catch (error) {
+      if (error.response) {
+        console.log("ERRO BACKEND:", textoDoErro(error.response.data));
+      }
       console.error(error);
       setMensagem("Erro ao cadastrar produto");
     }
@@ -266,21 +258,15 @@ function ProductsPage() {
     }
 
     try {
-      const resposta = await fetch(
-        `http://localhost:8080/produtos/${formAdicionarEstoque.idProduto}/entrada`,
+      await api.patch(
+        `/produtos/${formAdicionarEstoque.idProduto}/entrada`,
+        { quantidade: formAdicionarEstoque.quantidade },
         {
-          method: "PATCH",
           headers: {
-            "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ quantidade: formAdicionarEstoque.quantidade }),
         }
       );
-
-      if (!resposta.ok) {
-        throw new Error("Erro ao adicionar estoque");
-      }
 
       setModalAdicionarEstoque(false);
       setMensagem("Estoque abastecido com sucesso!");
@@ -341,19 +327,15 @@ function ProductsPage() {
       setCarregandoNotaFiscal(true);
       setMensagem("Lendo nota fiscal...");
 
-      const resposta = await fetch("http://localhost:8080/notas-fiscais/ocr", {
-        method: "POST",
+      // O Axios define o Content-Type multipart (com boundary) automaticamente para FormData
+      const resposta = await api.post("/notas-fiscais/ocr", formData, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
-        body: formData,
+        timeout: API_TIMEOUT_UPLOAD_MS,
       });
 
-      if (!resposta.ok) {
-        throw new Error("Erro ao ler nota fiscal");
-      }
-
-      const dados = await resposta.json();
+      const dados = resposta.data;
 
       setTextoNotaFiscal(dados.textoExtraido);
       identificarProdutosNaNota(dados.textoExtraido);
@@ -377,15 +359,6 @@ function ProductsPage() {
       .trim();
   }
 
-  function normalizarTexto(texto) {
-    return String(texto || "")
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-z0-9\s]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-  }
 
   function removerPalavrasGenericas(texto) {
     const palavrasGenericas = [
@@ -416,7 +389,7 @@ function ProductsPage() {
     const linhaAtual = linhas[indexProduto] || "";
     const proximaLinha = linhas[indexProduto + 1] || "";
 
-    const matchQuantidadeProxima = proximaLinha.match(/quantidade\s*[:\-]?\s*(\d+)/i);
+    const matchQuantidadeProxima = proximaLinha.match(/quantidade\s*[:-]?\s*(\d+)/i);
 
     if (matchQuantidadeProxima) {
       return Number(matchQuantidadeProxima[1]);
@@ -486,22 +459,18 @@ function ProductsPage() {
 
     try {
       for (const item of itensNotaFiscal) {
-        const resposta = await fetch(
-          `http://localhost:8080/produtos/${item.idProduto}/entrada`,
-          {
-            method: "PATCH",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              quantidade: item.quantidade,
-            }),
-          }
-        );
-
-        if (!resposta.ok) {
-          throw new Error(`Erro ao atualizar estoque de ${item.nome}`);
+        try {
+          await api.patch(
+            `/produtos/${item.idProduto}/entrada`,
+            { quantidade: item.quantidade },
+            {
+              headers: {
+                Authorization: `Bearer ${token}`,
+              },
+            }
+          );
+        } catch (erro) {
+          throw new Error(`Erro ao atualizar estoque de ${item.nome}`, { cause: erro });
         }
       }
 
@@ -521,12 +490,32 @@ function ProductsPage() {
 
   }
 
-  const totalPaginas = Math.ceil(produtos.length / produtosPorPagina);
+  const produtosFiltrados = produtos.filter((p) => {
+    const nomeOk = normalizarTexto(p.nome).includes(normalizarTexto(busca));
+    const categoriaAtual = p.categoria?.categoria || p.categoria || "";
+    const categoriaOk = !filtroCategoria || categoriaAtual === filtroCategoria;
+
+    const saldo = Number(p.qtdUnidade || 0);
+    const minimo = Number(p.qtdMinima || 0);
+    const estoqueOk =
+      filtroEstoque === "TODOS" ||
+      (filtroEstoque === "ZERADO" && saldo <= 0) ||
+      (filtroEstoque === "BAIXO" && saldo > 0 && saldo <= minimo);
+
+    return nomeOk && categoriaOk && estoqueOk;
+  });
+
+  // Produtos com saldo igual ou abaixo do mínimo, do menor saldo para o maior.
+  const produtosEmReposicao = produtos
+    .filter((p) => Number(p.qtdUnidade || 0) <= Number(p.qtdMinima || 0))
+    .sort((a, b) => Number(a.qtdUnidade || 0) - Number(b.qtdUnidade || 0));
+
+  const totalPaginas = Math.ceil(produtosFiltrados.length / produtosPorPagina);
 
   const indiceInicial = (paginaAtual - 1) * produtosPorPagina;
   const indiceFinal = indiceInicial + produtosPorPagina;
 
-  const produtosPaginados = produtos.slice(indiceInicial, indiceFinal);
+  const produtosPaginados = produtosFiltrados.slice(indiceInicial, indiceFinal);
 
   return (
     <div className="produtos-container">
@@ -537,9 +526,93 @@ function ProductsPage() {
 
 
       <div className="top-bar">
-        <Buscar placeholder="Buscar por nome do produto..." onSearch={buscar} />
+        <Buscar
+          placeholder="Buscar por nome do produto..."
+          onSearch={(texto) => {
+            setBusca(texto);
+            setPaginaAtual(1);
+          }}
+        />
+
+        <select
+          className="filtro-produtos"
+          value={filtroCategoria}
+          onChange={(e) => {
+            setFiltroCategoria(e.target.value);
+            setPaginaAtual(1);
+          }}
+        >
+          <option value="">Todas as categorias</option>
+          {CATEGORIAS.map((c) => (
+            <option key={c.valor} value={c.valor}>
+              {c.rotulo}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="filtro-produtos"
+          value={filtroEstoque}
+          onChange={(e) => {
+            setFiltroEstoque(e.target.value);
+            setPaginaAtual(1);
+          }}
+        >
+          <option value="TODOS">Todos os estoques</option>
+          <option value="BAIXO">Estoque baixo</option>
+          <option value="ZERADO">Zerado ou negativo</option>
+        </select>
 
         <div className="top-bar-buttons">
+          <div className="sino-reposicao">
+            <button
+              type="button"
+              className="btn-sino"
+              aria-label="Produtos para reposição"
+              aria-expanded={dropdownReposicao}
+              onClick={() => setDropdownReposicao(!dropdownReposicao)}
+            >
+              🔔
+              {produtosEmReposicao.length > 0 && (
+                <span className="sino-contador">{produtosEmReposicao.length}</span>
+              )}
+            </button>
+
+            {dropdownReposicao && (
+              <div className="sino-dropdown">
+                <div className="sino-dropdown-titulo">Reposição necessária</div>
+
+                {produtosEmReposicao.length === 0 ? (
+                  <p className="sino-vazio">Nenhum produto abaixo do estoque mínimo.</p>
+                ) : (
+                  <ul>
+                    {produtosEmReposicao.map((p) => (
+                      <li key={p.idProduto}>
+                        <span className="sino-item-nome">{p.nome}</span>
+                        <span className="sino-item-saldo">
+                          Saldo {Number(p.qtdUnidade || 0)} / mínimo {Number(p.qtdMinima || 0)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormAdicionarEstoque({
+                              idProduto: String(p.idProduto),
+                              quantidade: "",
+                            });
+                            setModalAdicionarEstoque(true);
+                            setDropdownReposicao(false);
+                          }}
+                        >
+                          Repor
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+
           <button
             className="btn-add-nf"
             onClick={() => setModalNotaFiscal(true)}
@@ -567,10 +640,13 @@ function ProductsPage() {
       <table>
         <thead>
           <tr>
+            <th>Imagem</th>
             <th>Produto</th>
-            <th>Estoque</th>
-            <th>Preço de custo</th>
-            <th>Preço de venda</th>
+            <th>Categoria</th>
+            <th>Preço</th>
+            <th>Saldo</th>
+            <th>Mínimo</th>
+            <th>Status</th>
             <th>Ações</th>
           </tr>
         </thead>
@@ -578,7 +654,7 @@ function ProductsPage() {
         <tbody>
           {mensagem === "Erro ao carregar produtos." ? (
             <tr>
-              <td colSpan="5">
+              <td colSpan="8">
                 <section className="estado-erro-produtos" role="alert">
                   <div className="estado-erro-produtos-icone">
                     <img src={iconCaixa} alt="" />
@@ -589,20 +665,37 @@ function ProductsPage() {
               </td>
             </tr>
           ) : (
-            produtosPaginados.map((item) => (
-              <tr key={item.idProduto}>
-                <td>{item.nome}</td>
-                <td>{item.qtdUnidade}</td>
-                <td>R$ {Number(item.custo || 0).toFixed(2)}</td>
-                <td>R$ {Number(item.preco || 0).toFixed(2)}</td>
-                <td>
-                  <button onClick={() => abrirModalEditar(item.idProduto)}>
-                    ✏️
-                  </button>
-                  <button onClick={() => abrirModalExcluir(item)}>🗑</button>
-                </td>
-              </tr>
-            ))
+            produtosPaginados.map((item) => {
+              const status = statusEstoque(item);
+
+              return (
+                <tr key={item.idProduto}>
+                  <td>
+                    {item.imagemUrl ? (
+                      <img className="produto-imagem" src={item.imagemUrl} alt={item.nome} />
+                    ) : (
+                      <span className="produto-imagem-vazia">
+                        <img src={iconCaixa} alt="" />
+                      </span>
+                    )}
+                  </td>
+                  <td>{item.nome}</td>
+                  <td>{rotuloCategoria(item.categoria?.categoria || item.categoria)}</td>
+                  <td>R$ {Number(item.preco || 0).toFixed(2)}</td>
+                  <td>{Number(item.qtdUnidade || 0)}</td>
+                  <td>{Number(item.qtdMinima || 0)}</td>
+                  <td>
+                    <span className={`status-badge ${status.classe}`}>{status.rotulo}</span>
+                  </td>
+                  <td>
+                    <button onClick={() => abrirModalEditar(item.idProduto)}>
+                      ✏️
+                    </button>
+                    <button onClick={() => abrirModalExcluir(item)}>🗑</button>
+                  </td>
+                </tr>
+              );
+            })
           )}
         </tbody>
       </table>
@@ -957,6 +1050,20 @@ function ProductsPage() {
                 </select>
               </div>
 
+              <div className="form-group">
+                <label>URL da imagem:</label>
+                <input
+                  placeholder="https://..."
+                  value={formEditar.imagemUrl || ""}
+                  onChange={(e) =>
+                    setFormEditar({ ...formEditar, imagemUrl: e.target.value })
+                  }
+                />
+                {formEditar.imagemUrl?.trim() && (
+                  <img className="produto-imagem-preview" src={formEditar.imagemUrl.trim()} alt="Pré-visualização" />
+                )}
+              </div>
+
               <div className="modal-botoes">
                 <button onClick={() => setModalEditar(false)}>Cancelar</button>
                 <button className="btn-salvar" onClick={salvar}>
@@ -1094,6 +1201,20 @@ function ProductsPage() {
                   <option value="DRINK">Dose</option>
                   <option value="COMBO">Combo</option>
                 </select>
+              </div>
+
+              <div className="form-group">
+                <label>URL da imagem:</label>
+                <input
+                  placeholder="https://..."
+                  value={formAdicionar.imagemUrl || ""}
+                  onChange={(e) =>
+                    setFormAdicionar({ ...formAdicionar, imagemUrl: e.target.value })
+                  }
+                />
+                {formAdicionar.imagemUrl?.trim() && (
+                  <img className="produto-imagem-preview" src={formAdicionar.imagemUrl.trim()} alt="Pré-visualização" />
+                )}
               </div>
 
               <div className="modal-botoes">

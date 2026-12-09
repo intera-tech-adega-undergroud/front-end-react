@@ -1,6 +1,7 @@
 import axios from "axios";
 import { API_BASE_URL, API_TIMEOUT_MS } from "../config/api";
 
+// Instância compartilhada para requisições autenticadas ao backend.
 const api = axios.create({
   baseURL: API_BASE_URL,
   timeout: API_TIMEOUT_MS,

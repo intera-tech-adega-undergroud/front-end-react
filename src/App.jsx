@@ -9,6 +9,7 @@ import CreditRecordPage from "./paginas/RegistroFiado";
 import DashboardPage from "./paginas/Dashboard";
 import PerdasPage from "./paginas/Perdas";
 import VendasPage from "./paginas/Vendas";
+import HistoricoVendasPage from "./paginas/HistoricoVendas";
 
 import SystemLayout from "./componentes/NavBar";
 import ProtectedRoute from "./routes/ProtectedRoute";
@@ -118,6 +119,10 @@ function App() {
                 path="/vendas"
                 element={<VendasPage />}
               />
+            </Route>
+
+            <Route element={<PermissionRoute permissao="vendas_historico" />}>
+              <Route path="/historico-vendas" element={<HistoricoVendasPage />} />
             </Route>
 
             <Route

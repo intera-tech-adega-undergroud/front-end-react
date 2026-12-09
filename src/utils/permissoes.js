@@ -68,3 +68,9 @@ export const GRUPOS_PERMISSAO = [
 export const TODAS_PERMISSOES = GRUPOS_PERMISSAO.flatMap(
   (grupo) => grupo.itens.map(([codigo]) => codigo),
 );
+
+// Mantém o formato usado pelos formulários de colaboradores.
+export const GRUPOS_PERMISSOES = GRUPOS_PERMISSAO.map((grupo) => ({
+  titulo: grupo.titulo,
+  opcoes: grupo.itens.map(([codigo, rotulo]) => ({ codigo, rotulo })),
+}));

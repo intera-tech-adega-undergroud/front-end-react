@@ -73,6 +73,7 @@ export function carregarRascunhoPdv(idOperador) {
       valorRecebido: texto("valorRecebido"),
       clienteSelecionado: texto("clienteSelecionado"),
       idResponsavelVenda: texto("idResponsavelVenda"),
+      idCaixaVenda: texto("idCaixaVenda"),
       confirmacaoVendaPendente:
         dados.confirmacaoVendaPendente === true,
     };

@@ -230,6 +230,7 @@ function VendasPage() {
       valorRecebido,
       clienteSelecionado,
       idResponsavelVenda,
+      idCaixaVenda,
       confirmacaoVendaPendente,
     }),
     [
@@ -241,6 +242,7 @@ function VendasPage() {
       valorRecebido,
       clienteSelecionado,
       idResponsavelVenda,
+      idCaixaVenda,
       confirmacaoVendaPendente,
     ],
   );
@@ -1247,6 +1249,11 @@ function VendasPage() {
             ...rascunhoAtual,
             confirmacaoVendaPendente: false,
           });
+        }
+
+        if (envioIniciado && [404, 409].includes(erro.response?.status)) {
+          setSituacaoConsultaCaixa("carregando");
+          setVersaoConsultaCaixa((versao) => versao + 1);
         }
 
         setMensagem(
@@ -2319,7 +2326,8 @@ function VendasPage() {
                       {venda.data
                         ? new Date(venda.data).toLocaleString("pt-BR")
                         : "—"}
-                    </td>                    <td>{venda.operador?.nome ?? "Não informado"}</td>
+                    </td>
+                    <td>{venda.operador?.nome ?? "Não informado"}</td>
                     <td>{venda.responsavel?.nome ?? "Não informado"}</td>
                     <td>{formatarDinheiro(venda.totalCentavos)}</td>
                   </tr>

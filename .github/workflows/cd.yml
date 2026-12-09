@@ -1,0 +1,79 @@
+name: CD do Frontend
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: filipess021/adega-frontend
+  IMAGE_TAG: ${{ github.sha }}
+
+jobs:
+  build-and-push:
+    name: Construir e publicar imagem
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Login no Docker Hub
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "$DOCKERHUB_TOKEN" | docker login \
+            --username "$DOCKERHUB_USERNAME" \
+            --password-stdin
+
+      - name: Construir e publicar imagem
+        run: |
+          docker build \
+            --pull \
+            --tag "$IMAGE:$IMAGE_TAG" \
+            --tag "$IMAGE:latest" \
+            .
+          docker push "$IMAGE:$IMAGE_TAG"
+          docker push "$IMAGE:latest"
+
+      - name: Logout do Docker Hub
+        if: always()
+        run: docker logout
+
+  deploy:
+    name: Atualizar ${{ matrix.runner }}
+    needs: build-and-push
+    runs-on: [self-hosted, "${{ matrix.runner }}"]
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [frontend1, frontend2]
+
+    steps:
+      - name: Baixar e iniciar container
+        run: |
+          sudo docker pull "$IMAGE:$IMAGE_TAG"
+          sudo docker rm -f adega-frontend 2>/dev/null || true
+          sudo docker run -d \
+            --name adega-frontend \
+            --restart unless-stopped \
+            -p 80:80 \
+            "$IMAGE:$IMAGE_TAG"
+
+      - name: Verificar saúde do container
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1/ >/dev/null; then
+              echo "${{ matrix.runner }} está respondendo."
+              exit 0
+            fi
+            sleep 3
+          done
+
+          sudo docker logs --tail=100 adega-frontend
+          exit 1

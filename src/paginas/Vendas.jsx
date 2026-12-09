@@ -1,640 +1,590 @@
-import { useState, useEffect, useRef } from "react";
-import { Link } from "react-router-dom";
-import { GlassWater, Layers, Martini, Minus, Package, Plus, ShoppingCart, Trash2, User, Wine } from "lucide-react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
+import { Plus, ShoppingCart, Trash2, User } from "lucide-react";
 import iconMoney from "../assets/iconMoney.svg";
 import "./Vendas.css";
-import api, { textoDoErro } from "../services/api";
 import { temPermissao } from "../utils/permissoes";
-import { categoriaDe, rotuloCategoria } from "../utils/categorias";
-import MiniaturaProduto from "../componentes/MiniaturaProduto";
-import DetalheVenda from "../componentes/DetalheVenda";
+import { paraCentavos, calcularResumo, calcularPagamento, formatarDinheiro } from "../utils/pagamento";
+import { listarProdutosPdv, listarClientesPdv, listarResponsaveisPdv, registrarVendaPdv } from "../services/pdv";
+import { consultarContextoCaixaPdv, consultarCaixa, abrirCaixaApi, registrarSangriaApi, fecharCaixaApi } from "../services/caixa";
+import { adaptarCaixaApi } from "../utils/adaptarCaixa";
+import { carregarRascunhoPdv, salvarRascunhoPdv, apagarRascunhoPdv } from "../utils/rascunhoPdv";
 
-// Promoções (D-Q): GET /promocoes/vigentes (produtos_ver) dá o preço que a venda vai cobrar agora (mesmo cálculo do
-// back). O PDV só EXIBE: o corpo da venda não leva preço nem promoção; o back escolhe e aplica, e o total final é o
-// devolvido pelo POST. Atualiza ao abrir, a cada minuto e depois de cada venda (ou erro 400).
-const INTERVALO_PROMOCOES_MS = 60000
+function mensagemErroCaixa(erro, padrao, operacaoEnviada = false) {
+  if (erro.response?.status === 401) {
+    return "Sua sessão expirou. Entre novamente.";
+  }
 
-// D-N: a venda com produto excluído (ou combo/drink com item excluído, ou drink sem composição) volta 400, sem
-// gravar nada. Lê o id do item do carrinho na mensagem do back para marcar a linha. Sem id, null (mostra só a mensagem).
-function itemBloqueado(mensagem) {
-  const texto = String(mensagem ?? "");
-  const combo = texto.match(/Produto excluído no combo "(.*?)" \(id (\d+)\): o componente "(.*?)" \(id \d+\)/);
-  if (combo) {
-    return { idProduto: Number(combo[2]), aviso: `O componente "${combo[3]}" deste combo foi excluído. Remova o combo para finalizar.` };
+  if (erro.response?.status === 403) {
+    return "Seu usuário não tem permissão para esta operação.";
   }
-  const drink = texto.match(/Produto excluído no drink "(.*?)" \(id (\d+)\): o ingrediente "(.*?)" \(id \d+\)/);
-  if (drink) {
-    return { idProduto: Number(drink[2]), aviso: `O ingrediente "${drink[3]}" deste drink foi excluído. Remova o drink para finalizar.` };
+
+  if (
+    operacaoEnviada &&
+    ((!erro.response && erro.request) || erro.response?.status >= 500)
+  ) {
+    return "Não recebemos confirmação da operação. Atualize os dados do caixa e confira o resultado antes de repetir.";
   }
-  const semComposicao = texto.match(/Drink sem composição cadastrada: "(.*?)" \(id (\d+)\)/);
-  if (semComposicao) {
-    return {
-      idProduto: Number(semComposicao[2]),
-      aviso: `O drink "${semComposicao[1]}" está sem composição. Remova-o do carrinho ou monte a composição.`,
-    };
+
+  const dados = erro.response?.data;
+  const mensagem =
+    typeof dados === "string"
+      ? dados
+      : dados?.mensagem || dados?.message || dados?.detail;
+
+  if (
+    typeof mensagem === "string" &&
+    mensagem.trim() &&
+    !mensagem.trimStart().startsWith("<")
+  ) {
+    return mensagem;
   }
-  const produto = texto.match(/Produto excluído: "(.*?)" \(id (\d+)\)/);
-  if (produto) {
-    return { idProduto: Number(produto[2]), aviso: "Produto excluído do cadastro. Remova-o para finalizar." };
+
+  if (erro.request || erro.response) {
+    return padrao;
   }
-  return null;
+
+  return erro.message || padrao;
 }
 
-// Texto do erro devolvido pelo back (ex.: 400 "total da venda não pode ser zero"), em qualquer dos formatos usuais.
-function mensagemDoBack(data) {
-  if (typeof data === "string") return data.trim() || null;
-  return data?.message ?? data?.mensagem ?? data?.erro ?? null;
-}
-
-// Código de cada forma de pagamento no backend (tabela dmsao_forma_pagamento).
-const autenticacao = () => ({
-  headers: { Authorization: `Bearer ${localStorage.getItem("tokenAdega")}` }
-})
-
-const horaDeAbertura = (iso) =>
-  new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
-
-// Carrinho guardado na aba (sessionStorage): sobrevive à navegação; limpo ao finalizar e ao sair
-// (limparSessao).
-const CHAVE_CARRINHO = "pdvCarrinho"
-
-function carrinhoSalvo() {
-  try {
-    const salvo = JSON.parse(sessionStorage.getItem(CHAVE_CARRINHO) ?? "[]")
-    return Array.isArray(salvo) ? salvo : []
-  } catch {
-    return []
+function PaginacaoPdv({ pagina, total, onChange, rotulo }) {
+  if (total <= 1) {
+    return null;
   }
-}
 
-// Busca sem diferenciar maiúsculas nem acentos.
-const normalizar = (texto) =>
-  String(texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim()
+  return (
+    <nav className="pdv-paginacao" aria-label={rotulo}>
+      <button
+        type="button"
+        disabled={pagina <= 1}
+        onClick={() => onChange(pagina - 1)}
+      >
+        Anterior
+      </button>
 
-const ORDENACOES = {
-  NOME_ASC: { rotulo: "Nome (A–Z)", comparar: (a, b) => a.nome.localeCompare(b.nome, "pt-BR") },
-  NOME_DESC: { rotulo: "Nome (Z–A)", comparar: (a, b) => b.nome.localeCompare(a.nome, "pt-BR") },
-  PRECO_ASC: { rotulo: "Menor preço", comparar: (a, b) => Number(a.preco) - Number(b.preco) },
-  PRECO_DESC: { rotulo: "Maior preço", comparar: (a, b) => Number(b.preco) - Number(a.preco) },
-}
+      <span aria-live="polite">
+        {pagina} de {total}
+      </span>
 
-// Catálogo em cartões: mostra um lote por vez ("Mostrar mais") em vez de rolagem interna.
-const PRODUTOS_POR_LOTE = 12
-// Carrinho: até 8 linhas na altura natural; acima disso a lista ganha rolagem própria (única exceção).
-const LINHAS_CARRINHO_VISIVEIS = 8
-// Sem saldo próprio (mesma regra de Perdas): o combo baixa os componentes; o drink, os ingredientes da composição
-// (o cartão do drink mostra a disponibilidade calculada pela composição, quando dá para calcular).
-const SEM_SALDO_PROPRIO = ["COMBO", "DRINK"]
-const ICONE_CATEGORIA = {
-  BEBIDA_UNIDADE: Wine,
-  BEBIDA_FRACIONADA: GlassWater,
-  DRINK: Martini,
-  COMBO: Layers,
-}
-
-const idPaiDe = (produto) => produto?.produtoPai?.idProduto ?? produto?.idProdutoPai ?? null
-
-// Doses disponíveis de uma dose (BEBIDA_FRACIONADA com garrafa de origem): (ml aberto + garrafas fechadas × volume
-// da garrafa) ÷ volume da dose, como a venda consome no back. null quando não dá para calcular (sem garrafa de
-// origem, sem volumes ou sem a consulta de garrafas abertas): o cartão mostra só o saldo.
-function dosesDisponiveis(dose, produtosPorId, mlAbertoPorProduto) {
-  if (!mlAbertoPorProduto || categoriaDe(dose) !== "BEBIDA_FRACIONADA") return null
-  const idPai = idPaiDe(dose)
-  if (idPai == null) return null
-  const pai = produtosPorId.get(idPai) ?? dose.produtoPai
-  const mlDose = Number(dose.volumeMl)
-  const mlGarrafa = Number(pai?.volumeMl)
-  if (!(mlDose > 0) || !(mlGarrafa > 0)) return null
-  const fechadas = Math.max(0, Number(pai.qtdUnidade ?? 0))
-  return Math.floor(((mlAbertoPorProduto[idPai] ?? 0) + fechadas * mlGarrafa) / mlDose)
-}
-
-// Drinks disponíveis pela composição (linhas do GET /combos do drink): o menor, entre os ingredientes, de
-// - linha em ml: (ml aberto + garrafas fechadas × volume da garrafa) ÷ ml por drink;
-// - linha em unidades: saldo ÷ quantidade por drink (dose como ingrediente: doses disponíveis ÷ quantidade).
-// null quando não dá para calcular (sem linhas, sem a consulta de garrafas abertas ou dados incompletos).
-function drinksDisponiveis(linhas, produtosPorId, mlAbertoPorProduto) {
-  if (!mlAbertoPorProduto || !linhas?.length) return null
-  let menor = Infinity
-  for (const linha of linhas) {
-    const id = linha.produtoFilho?.idProduto
-    const ingrediente = produtosPorId.get(id) ?? linha.produtoFilho
-    if (id == null || !ingrediente) return null
-    let possiveis
-    if (linha.quantidadeMl != null) {
-      const mlPorDrink = Number(linha.quantidadeMl)
-      const mlGarrafa = Number(ingrediente.volumeMl)
-      if (!(mlPorDrink > 0) || !(mlGarrafa > 0)) return null
-      const fechadas = Math.max(0, Number(ingrediente.qtdUnidade ?? 0))
-      possiveis = Math.floor(((mlAbertoPorProduto[id] ?? 0) + fechadas * mlGarrafa) / mlPorDrink)
-    } else {
-      const porDrink = Number(linha.quantidade)
-      if (!(porDrink > 0)) return null
-      const base = categoriaDe(ingrediente) === "BEBIDA_FRACIONADA"
-        ? dosesDisponiveis(ingrediente, produtosPorId, mlAbertoPorProduto)
-        : Number(ingrediente.qtdUnidade ?? 0)
-      if (base == null) return null
-      possiveis = Math.floor(Math.max(0, base) / porDrink)
-    }
-    menor = Math.min(menor, possiveis)
-  }
-  return menor
-}
-
-// Linha de saldo e selo do cartão. null para quem não tem saldo próprio (e drink sem disponibilidade calculável).
-// drink: { semComposicao, disponiveis } só para DRINK. Selos só informam: a venda não é bloqueada por saldo.
-function estoqueDoCartao(produto, doses, drink) {
-  if (categoriaDe(produto) === "DRINK") {
-    if (drink?.semComposicao) return { texto: null, selo: { classe: "selo-perigo", texto: "Sem composição" } }
-    if (drink?.disponiveis == null) return null
-    const n = drink.disponiveis
-    return {
-      texto: `${n} ${n === 1 ? "drink disponível" : "drinks disponíveis"}`,
-      selo: n <= 0 ? { classe: "selo-perigo", texto: "Sem estoque" } : null,
-    }
-  }
-  if (SEM_SALDO_PROPRIO.includes(categoriaDe(produto))) return null
-  if (doses != null) {
-    return {
-      texto: `${doses} ${doses === 1 ? "dose disponível" : "doses disponíveis"}`,
-      selo: doses <= 0 ? { classe: "selo-perigo", texto: "Sem doses" } : null,
-    }
-  }
-  const saldo = Number(produto.qtdUnidade ?? 0)
-  const minimo = produto.qtdMinimo == null ? null : Number(produto.qtdMinimo)
-  let selo = null
-  if (saldo < 0) selo = { classe: "selo-perigo", texto: "Estoque negativo" }
-  else if (saldo === 0) selo = { classe: "selo-perigo", texto: "Sem estoque" }
-  else if (minimo != null && saldo <= minimo) selo = { classe: "selo-alerta", texto: "Estoque baixo" }
-  return { texto: `Saldo: ${saldo}`, selo }
-}
-
-const CODIGO_FORMA_PAGAMENTO = {
-  "PIX": "PIX",
-  "Cartão de Crédito": "CREDITO",
-  "Cartão de Débito": "DEBITO",
-  "Dinheiro": "DINHEIRO",
-  "Fiado": "FIADO"
+      <button
+        type="button"
+        disabled={pagina >= total}
+        onClick={() => onChange(pagina + 1)}
+      >
+        Próxima
+      </button>
+    </nav>
+  );
 }
 
 function VendasPage() {
-  const [produtosBanco, setProdutosBanco] = useState([])
+  const podeAplicarDesconto = temPermissao("vendas_desconto");
+  const podeAbrirFecharCaixa = temPermissao("caixa_abrir_fechar");
+  const podeMovimentarCaixa = temPermissao("caixa_movimentar");
+  const [idOperadorRascunho] = useState(() =>
+    Number(localStorage.getItem("idFuncionario")),
+  );
+
+  const [rascunhoInicial] = useState(() =>
+    carregarRascunhoPdv(idOperadorRascunho),
+  );
+
+  const [produtosBanco, setProdutosBanco] = useState([]);
   const [textoBusca, setTextoBusca] = useState("");
-  const [categoriaFiltro, setCategoriaFiltro] = useState("");
-  const [ordenacao, setOrdenacao] = useState("NOME_ASC");
-  const [carrinho, setCarrinho] = useState(carrinhoSalvo);
-  // { [idProduto]: aviso } dos itens recusados pelo back na última finalização (D-N).
-  const [itensBloqueados, setItensBloqueados] = useState({});
-  // { [idProduto]: texto } da quantidade sendo digitada no carrinho.
-  const [rascunhoQtd, setRascunhoQtd] = useState({});
-  const [formaPagamento, setFormaPagamento] = useState("PIX");
-  const [divisaoAtiva, setDivisaoAtiva] = useState(false);
-  const [pagamentosDivididos, setPagamentosDivididos] = useState([]);
-  const [proximoPagamentoId, setProximoPagamentoId] = useState(1);
-  const [desconto, setDesconto] = useState("");
-  const [descontoTipo, setDescontoTipo] = useState("VALOR");
-  const [valorRecebido, setValorRecebido] = useState("");
-  const [mensagem, setMensagem] = useState("");
-  // Recusa do back na finalização. Guarda o carrinho da tentativa: ao mexer no carrinho o aviso some sozinho.
-  const [erroVenda, setErroVenda] = useState(null);
-  const [clientes, setClientes] = useState([])
-  const [clienteSelecionado, setClienteSelecionado] = useState('')
-  // No fiado só entram clientes liberados para comprar fiado (o back recusa os demais).
-  const clientesFiado = clientes.filter((cliente) => cliente.compraFiado === true)
-  const fiadoAtivo = !divisaoAtiva && formaPagamento === "Fiado"
-  const fiadoSemCliente = fiadoAtivo && clientesFiado.length === 0
-  // { [idProduto]: PrecoPromocionalDTO } das promoções vigentes.
-  const [promocoes, setPromocoes] = useState({})
-  const [versaoPromocoes, setVersaoPromocoes] = useState(0)
-  const podeVerPromocoes = temPermissao("produtos_ver")
-  // Última venda gravada (comprovante = detalhe da venda, com promoção por item). Precisa de vendas_historico.
-  const [ultimaVenda, setUltimaVenda] = useState(null)
-  const [comprovanteAberto, setComprovanteAberto] = useState(false)
-  const podeVerComprovante = temPermissao("vendas_historico")
+  const [categoriaSelecionada, setCategoriaSelecionada] = useState("");
 
-  // --- CAIXA, OPERADOR E RESPONSÁVEL ---
-  // Operador = quem está logado (o backend lê do token). Responsável = de quem é a venda; só muda com permissão.
-  const [caixasAbertos, setCaixasAbertos] = useState([])
-  const [carregandoCaixas, setCarregandoCaixas] = useState(true)
-  const [versaoCaixas, setVersaoCaixas] = useState(0)
-  const [caixaSelecionado, setCaixaSelecionado] = useState(() => localStorage.getItem("caixaPdv") ?? "")
-  const [responsaveis, setResponsaveis] = useState([])
-  const [responsavelSelecionado, setResponsavelSelecionado] = useState("")
-  const podeEscolherResponsavel = temPermissao("vendas_atribuir")
-  const podeAbrirCaixa = temPermissao("caixa_abrir_fechar")
-  const idLogado = localStorage.getItem("idFuncionario") ?? ""
-  const nomeLogado = localStorage.getItem("nomeUsuario") ?? ""
-  // Nunca assume "o primeiro caixa aberto": com vários abertos o operador escolhe; com um só ele já vem marcado.
-  const caixaEfetivo = caixasAbertos.some((c) => String(c.id) === caixaSelecionado)
-    ? caixaSelecionado
-    : caixasAbertos.length === 1 ? String(caixasAbertos[0].id) : ""
-  const responsavelEfetivo = responsavelSelecionado || idLogado
+  const [carrinho, setCarrinho] = useState(
+    rascunhoInicial?.carrinho ?? [],
+  );
 
-  // Recarrega saldo e garrafas abertas depois de cada venda gravada.
-  const [versaoEstoque, setVersaoEstoque] = useState(0)
-  // { [idProduto da garrafa]: ml aberto } para as doses; null = sem permissão ou consulta falhou.
-  const [mlAberto, setMlAberto] = useState(null)
-  // Map idProduto do combo/drink → linhas do GET /combos; null = consulta falhou (aí o drink não mostra nada).
-  const [composicoes, setComposicoes] = useState(null)
-  const podeVerEstoque = temPermissao("estoque_ver")
-  const buscaRef = useRef(null)
-  const gradeRef = useRef(null)
-  const corpoLateralRef = useRef(null)
-  const rodapeLateralRef = useRef(null)
-  // Coluna direita presa no topo só quando cabe inteira na janela; senão rola com a página e o rodapé
-  // (total + Finalizar) fica grudado embaixo. Assim nada dela fica escondido nem precisa de rolagem própria.
-  const [lateralCabe, setLateralCabe] = useState(true)
-  const [lote, setLote] = useState({ chave: "", quantidade: PRODUTOS_POR_LOTE })
+  const [formaPagamento, setFormaPagamento] = useState(
+    rascunhoInicial?.formaPagamento ?? "PIX",
+  );
 
-  // --- CONEXÃO COM O BACKEND: CARREGAR PRODUTOS ---
+  const [divisaoAtiva, setDivisaoAtiva] = useState(
+    rascunhoInicial?.divisaoAtiva ?? false,
+  );
+
+  const [pagamentosDivididos, setPagamentosDivididos] = useState(
+    rascunhoInicial?.pagamentosDivididos ?? [],
+  );
+
+  const [proximoPagamentoId, setProximoPagamentoId] = useState(() =>
+    (rascunhoInicial?.pagamentosDivididos ?? []).reduce(
+      (proximo, linha) => Math.max(proximo, linha.id + 1),
+      1,
+    ),
+  );
+
+  const [desconto, setDesconto] = useState(
+    rascunhoInicial?.desconto ?? "",
+  );
+
+  const [valorRecebido, setValorRecebido] = useState(
+    rascunhoInicial?.valorRecebido ?? "",
+  );
+
+  const [mensagem, setMensagem] = useState(() =>
+    rascunhoInicial?.confirmacaoVendaPendente
+      ? "Há uma tentativa de venda sem confirmação. Confira o registro antes de repetir."
+      : rascunhoInicial?.carrinho.length
+        ? "Carrinho recuperado. Confira os produtos e os pagamentos."
+        : "",
+  );
+
+  const [clientes, setClientes] = useState([]);
+  const [responsaveis, setResponsaveis] = useState([]);
+
+  const [clienteSelecionado, setClienteSelecionado] = useState(
+    rascunhoInicial?.clienteSelecionado ?? "",
+  );
+
+  const [processando, setProcessando] = useState(false);
+  const [ultimaVenda, setUltimaVenda] = useState(null);
+
+  const [confirmacaoVendaPendente, setConfirmacaoVendaPendente] =
+    useState(rascunhoInicial?.confirmacaoVendaPendente ?? false);
+
+  const travaFinalizacao = useRef(false);
+  const dialogoCaixaRef = useRef(null);
+  const dialogoPagamentoRef = useRef(null);
+
+  const [paginaProdutos, setPaginaProdutos] = useState(1);
+  const [paginaCarrinho, setPaginaCarrinho] = useState(1);
+  const [alturaTela, setAlturaTela] = useState(() => window.innerHeight);
+
   useEffect(() => {
+    function atualizarAlturaTela() {
+      setAlturaTela(window.innerHeight);
+    }
 
-    async function carregarProdutos() {
+    window.addEventListener("resize", atualizarAlturaTela);
 
+    return () => {
+      window.removeEventListener("resize", atualizarAlturaTela);
+    };
+  }, []);
+  const idFuncionarioSalvo = Number(localStorage.getItem("idFuncionario"));
+
+  const operadorAtual =
+    Number.isSafeInteger(idFuncionarioSalvo) && idFuncionarioSalvo > 0
+      ? {
+        id: idFuncionarioSalvo,
+        nome: localStorage.getItem("nomeUsuario") || "",
+      }
+      : null;
+
+  const idOperadorAtual = operadorAtual?.id ?? null;
+  const [caixaAtual, setCaixaAtual] = useState(null);
+  const [caixasAbertos, setCaixasAbertos] = useState([]);
+  const [idCaixaVenda, setIdCaixaVenda] = useState(
+    rascunhoInicial?.idCaixaVenda ?? ""
+  );
+
+  const caixaDaVenda =
+    caixasAbertos.find(
+      (caixa) => String(caixa.id) === idCaixaVenda
+    ) ?? null;
+
+  const aplicarListaCaixas = useCallback((caixas) => {
+    setCaixasAbertos(caixas);
+
+    setIdCaixaVenda((atual) => {
+      if (atual) {
+        return atual;
+      }
+
+      const proprio = caixas.find(
+        (caixa) => caixa.idResponsavel === idOperadorAtual
+      );
+
+      return String(
+        proprio?.id ?? (caixas.length === 1 ? caixas[0].id : "")
+      );
+    });
+  }, [idOperadorAtual]);
+  const [situacaoConsultaCaixa, setSituacaoConsultaCaixa] =
+    useState("carregando");
+  const [versaoConsultaCaixa, setVersaoConsultaCaixa] = useState(0);
+  const [valorAbertura, setValorAbertura] = useState("");
+  const [mensagemCaixa, setMensagemCaixa] = useState("");
+  const [valorSangria, setValorSangria] = useState("");
+  const [motivoSangria, setMotivoSangria] = useState("");
+  const resumoCaixa = caixaAtual?.resumo ?? null;
+  const [motivoDiferenca, setMotivoDiferenca] = useState("");
+  const [valorContadoFechamento, setValorContadoFechamento] = useState("");
+  const [ultimoCaixaFechado, setUltimoCaixaFechado] = useState(null);
+  const [idResponsavelVenda, setIdResponsavelVenda] = useState(() =>
+    temPermissao("vendas_atribuir")
+      ? rascunhoInicial?.idResponsavelVenda ||
+      String(idOperadorAtual ?? "")
+      : String(idOperadorAtual ?? ""),
+  );
+
+  const rascunhoAtual = useMemo(
+    () => ({
+      carrinho,
+      formaPagamento,
+      divisaoAtiva,
+      pagamentosDivididos,
+      desconto,
+      valorRecebido,
+      clienteSelecionado,
+      idResponsavelVenda,
+      idCaixaVenda,
+      confirmacaoVendaPendente,
+    }),
+    [
+      carrinho,
+      formaPagamento,
+      divisaoAtiva,
+      pagamentosDivididos,
+      desconto,
+      valorRecebido,
+      clienteSelecionado,
+      idResponsavelVenda,
+      idCaixaVenda,
+      confirmacaoVendaPendente,
+    ],
+  );
+
+  useEffect(() => {
+    if (!processando && !travaFinalizacao.current) {
+      salvarRascunhoPdv(idOperadorRascunho, rascunhoAtual);
+    }
+  }, [idOperadorRascunho, rascunhoAtual, processando]);
+
+  const responsavelVenda =
+    responsaveis.find(
+      (funcionario) => String(funcionario.id) === idResponsavelVenda,
+    ) ?? null;
+
+  useEffect(() => {
+    setPaginaProdutos(1);
+  }, [textoBusca, categoriaSelecionada]);
+
+  const rotuloCaixa =
+    situacaoConsultaCaixa === "carregando"
+      ? "Consultando caixa..."
+      : situacaoConsultaCaixa === "erro"
+        ? "Caixa a conferir"
+        : caixaAtual
+          ? "Caixa " + String(caixaAtual.numero).padStart(3, "0")
+          : "Caixa fechado";
+
+  const rotuloCaixaVenda =
+    situacaoConsultaCaixa === "carregando"
+      ? "Consultando caixas..."
+      : situacaoConsultaCaixa === "erro"
+        ? "Caixa a conferir"
+        : caixaDaVenda
+          ? "Caixa " + String(caixaDaVenda.id).padStart(3, "0")
+          : "Selecione um caixa";
+
+  // --- CONFERÊNCIA DE FECHAMENTO ---
+
+  const conferenciaFechamento = (() => {
+    if (situacaoConsultaCaixa !== "pronto" || !caixaAtual || !resumoCaixa) {
+      return null;
+    }
+
+    try {
+      if (resumoCaixa.erro) {
+        throw new Error(resumoCaixa.erro);
+      }
+
+      if (!valorContadoFechamento.trim()) {
+        throw new Error("Informe o dinheiro contado.");
+      }
+
+      const informadoCentavos = paraCentavos(valorContadoFechamento);
+
+      const esperadoCentavos = resumoCaixa.dinheiroEsperadoCentavos;
+
+      return {
+        esperadoCentavos,
+        informadoCentavos,
+        diferencaCentavos: informadoCentavos - esperadoCentavos,
+        erro: "",
+      };
+    } catch (erro) {
+      return {
+        erro: erro.message,
+      };
+    }
+  })();
+
+  // --- VERIFICAR CAIXA ABERTO ---
+
+  useEffect(() => {
+    const controle = new AbortController();
+
+    async function verificarCaixa() {
       try {
+        if (!idOperadorAtual) {
+          throw new Error(
+            "Operador não identificado. Entre novamente no sistema.",
+          );
+        }
 
-        const token =
-          localStorage.getItem(
-            "tokenAdega"
-          )
+        const contexto = await consultarContextoCaixaPdv(
+          idOperadorAtual,
+          controle.signal,
+        );
 
-        const resposta = await api.get("/produtos", {
-          headers: {
-            Authorization:
-              `Bearer ${token}`
-          }
-        })
+        const caixa = contexto.relatorio
+          ? adaptarCaixaApi(contexto.relatorio)
+          : null;
 
-        // O back já oculta inativos (D-N); o filtro fica como proteção do PDV.
-        setProdutosBanco(resposta.data.filter((produto) => produto.ativo !== false))
+        if (controle.signal.aborted) {
+          return;
+        }
 
+        aplicarListaCaixas(contexto.caixas);
+        setSituacaoConsultaCaixa("pronto");
+
+        if (caixa?.status === "FECHADO") {
+          setUltimoCaixaFechado(caixa);
+          setCaixaAtual(null);
+          setMensagemCaixa("Este caixa foi fechado. Abra outro para vender.");
+          return;
+        }
+
+        setCaixaAtual(caixa);
+        setMensagemCaixa("");
       } catch (erro) {
+        if (controle.signal.aborted) {
+          return;
+        }
 
-        console.error(erro)
+        setSituacaoConsultaCaixa("erro");
+
+        if (erro.response?.status === 401) {
+          setMensagemCaixa("Sua sessão expirou. Entre novamente.");
+        } else if (erro.response?.status === 403) {
+          setMensagemCaixa("Você não tem permissão para consultar este caixa.");
+        } else if (erro.request) {
+          setMensagemCaixa("Não foi possível consultar o caixa no servidor.");
+        } else {
+          setMensagemCaixa(
+            erro.message || "Não foi possível consultar o caixa.",
+          );
+        }
       }
     }
 
-    carregarProdutos()
+    verificarCaixa();
 
-  }, [versaoEstoque])
+    return () => controle.abort();
+  }, [idOperadorAtual, versaoConsultaCaixa, aplicarListaCaixas]);
 
-  // --- COMPOSIÇÕES (GET /combos: uma linha por item de cada combo e drink), para a disponibilidade dos drinks ---
+  // --- CARREGAR DADOS DO PDV ---
+
   useEffect(() => {
-    let ativo = true
+    const controle = new AbortController();
 
-    api.get("/combos", autenticacao())
-      .then((resposta) => {
-        if (!ativo) return
-        if (!Array.isArray(resposta.data)) {
-          setComposicoes(null)
-          return
+    async function carregarDadosPdv() {
+      const consultas = [
+        {
+          nome: "produtos",
+          buscar: listarProdutosPdv,
+          aplicar: setProdutosBanco,
+        },
+        {
+          nome: "clientes",
+          buscar: listarClientesPdv,
+          aplicar: setClientes,
+        },
+        {
+          nome: "responsáveis",
+          buscar: listarResponsaveisPdv,
+          aplicar: setResponsaveis,
+        },
+      ];
+
+      const resultados = await Promise.allSettled(
+        consultas.map((consulta) => consulta.buscar(controle.signal)),
+      );
+
+      if (controle.signal.aborted) {
+        return;
+      }
+
+      const falhas = [];
+
+      resultados.forEach((resultado, indice) => {
+        const consulta = consultas[indice];
+
+        if (resultado.status === "fulfilled") {
+          consulta.aplicar(resultado.value);
+        } else {
+          falhas.push(consulta.nome);
         }
-        const porDono = new Map()
-        for (const linha of resposta.data) {
-          const id = linha.produtoPai?.idProduto
-          if (id == null) continue
-          if (!porDono.has(id)) porDono.set(id, [])
-          porDono.get(id).push(linha)
-        }
-        setComposicoes(porDono)
-      })
-      .catch((erro) => {
-        console.error(erro)
-        if (ativo) setComposicoes(null)
-      })
+      });
 
-    return () => { ativo = false }
-  }, [versaoEstoque])
-
-  // --- GARRAFAS ABERTAS (ml), para as doses disponíveis ---
-  useEffect(() => {
-    if (!podeVerEstoque) return undefined
-    let ativo = true
-
-    api.get("/unidadesBebidas/status/ABERTO", autenticacao())
-      .then((resposta) => {
-        if (!ativo) return
-        if (!Array.isArray(resposta.data)) {
-          setMlAberto(null)
-          return
-        }
-        const porProduto = {}
-        for (const garrafa of resposta.data) {
-          const id = garrafa.produto?.idProduto
-          if (id == null) continue
-          porProduto[id] = (porProduto[id] ?? 0) + Math.max(0, Number(garrafa.mlAtual ?? 0))
-        }
-        setMlAberto(porProduto)
-      })
-      .catch((erro) => {
-        console.error(erro)
-        if (ativo) setMlAberto(null)
-      })
-
-    return () => { ativo = false }
-  }, [podeVerEstoque, versaoEstoque])
-
-  // --- A COLUNA DIREITA CABE NA JANELA? ---
-  useEffect(() => {
-    const corpo = corpoLateralRef.current
-    const rodape = rodapeLateralRef.current
-    if (!corpo || !rodape || typeof ResizeObserver === "undefined") return undefined
-    const medir = () => {
-      const raiz = getComputedStyle(document.documentElement)
-      const header = parseFloat(raiz.getPropertyValue("--altura-header")) || 62
-      // corpo + rodapé + padding e espaço entre eles (2 × 16 + 14) + folga de 2 × 16 em volta
-      const altura = corpo.offsetHeight + rodape.offsetHeight + 46 + 32
-      setLateralCabe(altura <= window.innerHeight - header)
-    }
-    const observador = new ResizeObserver(medir)
-    observador.observe(corpo)
-    observador.observe(rodape)
-    window.addEventListener("resize", medir)
-    return () => {
-      observador.disconnect()
-      window.removeEventListener("resize", medir)
-    }
-  }, [])
-
-  // --- BUSCAR CLIENTES ---
-  useEffect(() => {
-
-    async function buscarClientes() {
-
-      try {
-
-        const token =
-          localStorage.getItem(
-            "tokenAdega"
-          )
-
-        const response = await api.get("/clientes", {
-          headers: {
-            Authorization:
-              `Bearer ${token}`
-          }
-        })
-
-        setClientes(response.data)
-
-      } catch (erro) {
-
-        console.error(erro)
+      if (falhas.length > 0) {
+        setMensagem(
+          "Não foi possível carregar: " +
+          falhas.join(", ") +
+          ". Confira a conexão com o backend e as permissões de acesso.",
+        );
       }
     }
 
-    buscarClientes()
+    carregarDadosPdv();
 
-  }, [])
-
-  // --- CAIXAS ABERTOS ---
-  useEffect(() => {
-    let ativo = true
-
-    api.get("/caixas/abertos", autenticacao())
-      .then((resposta) => {
-        if (ativo) setCaixasAbertos(resposta.data)
-      })
-      .catch((erro) => console.error(erro))
-      .finally(() => {
-        if (ativo) setCarregandoCaixas(false)
-      })
-
-    return () => { ativo = false }
-  }, [versaoCaixas])
-
-  // --- QUEM PODE SER RESPONSÁVEL PELA VENDA ---
-  useEffect(() => {
-    if (!podeEscolherResponsavel) return undefined
-    let ativo = true
-
-    api.get("/funcionarios/responsaveis", autenticacao())
-      .then((resposta) => {
-        if (ativo) setResponsaveis(resposta.data)
-      })
-      .catch((erro) => console.error(erro))
-
-    return () => { ativo = false }
-  }, [podeEscolherResponsavel])
-
-  // --- PROMOÇÕES VIGENTES (só exibição) ---
-  useEffect(() => {
-    if (!podeVerPromocoes) return undefined
-    let ativo = true
-
-    api.get("/promocoes/vigentes", autenticacao())
-      .then((resposta) => {
-        if (!ativo) return
-        const lista = Array.isArray(resposta.data) ? resposta.data : []
-        setPromocoes(Object.fromEntries(lista.map((promocao) => [promocao.idProduto, promocao])))
-      })
-      // Falha: mantém a última lista; o back aplica a promoção de qualquer forma e o total vem na resposta.
-      .catch((erro) => console.error(erro))
-
-    const timer = setTimeout(() => setVersaoPromocoes((v) => v + 1), INTERVALO_PROMOCOES_MS)
-    return () => {
-      ativo = false
-      clearTimeout(timer)
-    }
-  }, [podeVerPromocoes, versaoPromocoes])
-
-  // Preço por unidade que a venda deve cobrar agora: o promocional quando há promoção vigente.
-  const promocaoDe = (idProduto) => promocoes[idProduto] ?? null
-  const precoVenda = (produto) => {
-    const promocao = promocaoDe(produto.idProduto)
-    return promocao ? Number(promocao.precoPromocional) : Number(produto.preco)
-  }
-
-  // --- CARRINHO PRESERVADO NA ABA ---
-  useEffect(() => {
-    if (carrinho.length > 0) sessionStorage.setItem(CHAVE_CARRINHO, JSON.stringify(carrinho))
-    else sessionStorage.removeItem(CHAVE_CARRINHO)
-  }, [carrinho])
-
-  function escolherCaixa(valor) {
-    setCaixaSelecionado(valor)
-    localStorage.setItem("caixaPdv", valor)
-  }
-
+    return () => controle.abort();
+  }, []);
   // --- BUSCAR PRODUTOS ---
-  // Por nome ou pelo código (idProduto; aceita "#12"). Código exato vem primeiro.
-  // Sem busca nem categoria, o catálogo mostra todos os produtos (em lotes).
-  const categorias = [...new Set(produtosBanco.map(categoriaDe).filter(Boolean))]
-    .sort((a, b) => rotuloCategoria(a).localeCompare(rotuloCategoria(b), "pt-BR"))
-  const termo = normalizar(textoBusca)
-  const codigoBuscado = /^#?\d+$/.test(termo) ? Number(termo.replace("#", "")) : null
-  const resultadosBusca = produtosBanco
-    .filter((p) => !categoriaFiltro || categoriaDe(p) === categoriaFiltro)
-    .filter((p) => !termo || p.idProduto === codigoBuscado || normalizar(p.nome).includes(termo))
-    .sort((a, b) => {
-      const exatoA = a.idProduto === codigoBuscado
-      const exatoB = b.idProduto === codigoBuscado
-      if (exatoA !== exatoB) return exatoA ? -1 : 1
-      return ORDENACOES[ordenacao].comparar(a, b)
-    })
-  // O lote volta ao primeiro quando a busca, a categoria ou a ordem mudam.
-  const chaveLote = `${termo}|${categoriaFiltro}|${ordenacao}`
-  const quantidadeVisivel = lote.chave === chaveLote ? lote.quantidade : PRODUTOS_POR_LOTE
-  const produtosVisiveis = resultadosBusca.slice(0, quantidadeVisivel)
-  const produtosPorId = new Map(produtosBanco.map((p) => [p.idProduto, p]))
-  const quantidadeNoCarrinho = Object.fromEntries(carrinho.map((item) => [item.idProduto, item.quantidade]))
-  // Drink sem nenhuma linha de composição: o back recusa a venda. Só vale quando a consulta das composições deu certo.
-  const drinkSemComposicao = (produto) =>
-    categoriaDe(produto) === "DRINK" && composicoes != null && !composicoes.has(produto.idProduto)
-  const infoDrink = (produto) =>
-    categoriaDe(produto) !== "DRINK"
-      ? null
-      : {
-          semComposicao: drinkSemComposicao(produto),
-          disponiveis: drinksDisponiveis(composicoes?.get(produto.idProduto), produtosPorId, mlAberto),
-        }
 
-  function mostrarMais() {
-    const primeiroNovo = produtosVisiveis.length
-    setLote({ chave: chaveLote, quantidade: quantidadeVisivel + PRODUTOS_POR_LOTE })
-    // Teclado: o foco vai para o primeiro cartão novo.
-    requestAnimationFrame(() => gradeRef.current?.querySelectorAll(".pdv-card")[primeiroNovo]?.focus())
+  function normalizarTexto(valor) {
+    return String(valor ?? "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
   }
 
-  // Enter na busca: com um único resultado, adiciona e limpa a busca para o próximo item.
-  function teclaNaBusca(event) {
-    if (event.key !== "Enter") return
-    event.preventDefault()
-    if (resultadosBusca.length === 1) {
-      adicionarAoCarrinho(resultadosBusca[0])
-      setTextoBusca("")
+  function obterCategoria(produto) {
+    if (typeof produto.categoria === "string") {
+      return produto.categoria;
     }
+
+    return produto.categoria?.categoria || "Sem categoria";
   }
+
+  const categoriasDisponiveis = [
+    ...new Set(produtosBanco.map((produto) => obterCategoria(produto))),
+  ].sort((a, b) => a.localeCompare(b, "pt-BR"));
+
+  const termoBusca = normalizarTexto(textoBusca);
+
+  const resultadosBusca = produtosBanco.filter((produto) => {
+    const nome = normalizarTexto(produto.nome);
+
+    const codigo = normalizarTexto(
+      produto.codigo ?? produto.codigoBarras ?? produto.idProduto,
+    );
+
+    const correspondeAoTexto =
+      nome.includes(termoBusca) || codigo.includes(termoBusca);
+
+    const correspondeACategoria =
+      categoriaSelecionada === "" ||
+      obterCategoria(produto) === categoriaSelecionada;
+
+    return correspondeAoTexto && correspondeACategoria;
+  });
+
+  const itensPorPagina = Math.max(
+    1,
+    Math.min(5, Math.floor((alturaTela - 510) / 64)),
+  );
+  const totalPaginasProdutos = Math.max(
+    1,
+    Math.ceil(resultadosBusca.length / itensPorPagina),
+  );
+
+  const paginaProdutosAtual = Math.min(paginaProdutos, totalPaginasProdutos);
+
+  const produtosDaPagina = resultadosBusca.slice(
+    (paginaProdutosAtual - 1) * itensPorPagina,
+    paginaProdutosAtual * itensPorPagina,
+  );
+
+  const totalPaginasCarrinho = Math.max(
+    1,
+    Math.ceil(carrinho.length / itensPorPagina),
+  );
+
+  const paginaCarrinhoAtual = Math.min(paginaCarrinho, totalPaginasCarrinho);
+
+  const carrinhoDaPagina = carrinho.slice(
+    (paginaCarrinhoAtual - 1) * itensPorPagina,
+    paginaCarrinhoAtual * itensPorPagina,
+  );
 
   // --- ADICIONAR AO CARRINHO ---
   function adicionarAoCarrinho(produto) {
-    if (drinkSemComposicao(produto)) {
-      setMensagem(`Monte a composição do drink "${produto.nome}" para vender.`);
-      setTimeout(() => setMensagem(""), 3000);
-      return;
-    }
-    // Estoque negativo é permitido (a venda nunca é bloqueada por saldo): só o carrinho avisa (avisoSaldo).
-    const itemExistente = carrinho.find(item => item.idProduto === produto.idProduto);
-
-    if (itemExistente) {
-      const novoCarrinho = carrinho.map(item =>
-        item.idProduto === produto.idProduto ? { ...item, quantidade: item.quantidade + 1 } : item
+    setCarrinho((itens) => {
+      const existente = itens.find(
+        (item) => item.idProduto === produto.idProduto,
       );
-      setCarrinho(novoCarrinho);
-    } else {
-      setCarrinho([...carrinho, { ...produto, quantidade: 1 }]);
-    }
+
+      if (!existente) {
+        return [...itens, { ...produto, quantidade: 1 }];
+      }
+
+      return itens.map((item) =>
+        item.idProduto === produto.idProduto
+          ? { ...item, quantidade: item.quantidade + 1 }
+          : item,
+      );
+    });
+
     setMensagem("");
   }
 
   // --- ALTERAR QUANTIDADE NO CARRINHO ---
-  // Sem limite por saldo. Chegando a 0 pelo "−", remove do carrinho.
   function alterarQuantidade(id, delta) {
-    const novoCarrinho = carrinho.map(item =>
-      item.idProduto === id ? { ...item, quantidade: item.quantidade + delta } : item
-    ).filter(item => item.quantidade > 0);
+    setCarrinho((itens) =>
+      itens
+        .map((item) =>
+          item.idProduto === id
+            ? { ...item, quantidade: item.quantidade + delta }
+            : item,
+        )
+        .filter((item) => item.quantidade > 0),
+    );
 
-    setCarrinho(novoCarrinho);
-    descartarRascunho(id);
-  }
-
-  // Quantidade digitada no carrinho: o texto fica em rascunho enquanto se digita; inteiro >= 1 já vale para o
-  // carrinho. Vazio/0/inválido nunca remove o item: ao sair do campo (ou Enter) volta para a última válida.
-  function digitarQuantidade(id, texto) {
-    setRascunhoQtd((atuais) => ({ ...atuais, [id]: texto }));
-    if (/^\d+$/.test(texto.trim()) && Number(texto) >= 1) {
-      const quantidade = Number(texto);
-      setCarrinho((atual) => atual.map((item) => (item.idProduto === id ? { ...item, quantidade } : item)));
-    }
-  }
-
-  function descartarRascunho(id) {
-    setRascunhoQtd((atuais) => {
-      if (!(id in atuais)) return atuais;
-      const resto = { ...atuais };
-      delete resto[id];
-      return resto;
-    });
-  }
-
-  // Disponível para o item do carrinho, pela mesma regra dos cartões (saldo; doses e drinks pela disponibilidade).
-  // null quando não há como calcular (combo, dose/drink sem a consulta de garrafas ou composição).
-  function disponivelDe(item) {
-    const produto = produtosPorId.get(item.idProduto) ?? item
-    const categoria = categoriaDe(produto)
-    if (categoria === "DRINK") return infoDrink(produto)?.disponiveis ?? null
-    if (categoria === "BEBIDA_FRACIONADA") return dosesDisponiveis(produto, produtosPorId, mlAberto)
-    if (SEM_SALDO_PROPRIO.includes(categoria)) return null
-    return Number(produto.qtdUnidade ?? 0)
-  }
-
-  // Aviso discreto (não impede finalizar): a quantidade pedida passa do saldo.
-  function avisoSaldo(item) {
-    const disponivel = disponivelDe(item)
-    if (disponivel == null || item.quantidade <= disponivel) return null
-    return `Saldo ficará negativo: ${disponivel} → ${disponivel - item.quantidade}`
+    setMensagem("");
   }
 
   // --- REMOVER ITEM ---
   function removerDoCarrinho(id) {
-    setCarrinho(carrinho.filter(item => item.idProduto !== id));
-    descartarRascunho(id);
-    setItensBloqueados((atuais) => {
-      const resto = { ...atuais };
-      delete resto[id];
-      return resto;
-    });
+    setCarrinho(carrinho.filter((item) => item.idProduto !== id));
   }
 
   // --- CALCULAR TOTAL ---
-  // Em centavos por item (o back arredonda o desconto por unidade, então quantidade × unitário promocional bate).
-  const totalCarrinho = carrinho.reduce((acc, item) => acc + Math.round(precoVenda(item) * 100) * item.quantidade, 0) / 100;
-  const economiaPromocoes = carrinho.reduce((acc, item) => {
-    const promocao = promocaoDe(item.idProduto)
-    return promocao ? acc + Math.round(Number(promocao.descontoPorUnidade) * 100) * item.quantidade : acc
-  }, 0) / 100;
-  // Só quem tem a permissão de desconto aplica; o backend também confere.
-  const podeDarDesconto = temPermissao("vendas_desconto");
-  // Desconto em R$ (VALOR) ou % (PERCENTUAL). Conta em centavos inteiros, arredondando
-  // meio centavo para cima como o back. Desconto inválido não é limitado: vira erro e
-  // bloqueia o Finalizar.
-  const subtotalCentavos = Math.round(totalCarrinho * 100);
-  const descontoDigitado = podeDarDesconto ? Number(desconto) || 0 : 0;
-  const descontoCentavos = descontoTipo === "PERCENTUAL"
-    ? Math.floor((subtotalCentavos * Math.round(descontoDigitado * 100) + 5000) / 10000)
-    : Math.round(descontoDigitado * 100);
-  let erroDesconto = "";
-  if (descontoDigitado < 0) {
-    erroDesconto = "O desconto não pode ser negativo.";
-  } else if (descontoTipo === "PERCENTUAL" && descontoDigitado > 100) {
-    erroDesconto = "O desconto não pode passar de 100%.";
-  } else if (descontoTipo === "VALOR" && descontoCentavos > subtotalCentavos) {
-    erroDesconto = `O desconto (R$ ${(descontoCentavos / 100).toFixed(2)}) passa do subtotal (R$ ${totalCarrinho.toFixed(2)}).`;
-  }
-  const descontoAplicado = erroDesconto ? 0 : descontoCentavos / 100;
-  const totalComDesconto = Math.max(subtotalCentavos - (erroDesconto ? 0 : descontoCentavos), 0) / 100;
-  const troco = Math.max((Number(valorRecebido) || 0) - totalComDesconto, 0);
-  const totalPagamentosDivididos = pagamentosDivididos.reduce(
-    (total, pagamento) => total + (Number(pagamento.valor) || 0),
-    0
-  );
-  const restantePagamentoDividido = Math.round(
-    (totalComDesconto - totalPagamentosDivididos) * 100
-  ) / 100;
+  const resumo = calcularResumo(carrinho, desconto, podeAplicarDesconto);
+
+  const totalCarrinho = resumo.subtotalCentavos / 100;
+
+  const pagamento = calcularPagamento({
+    totalCentavos: resumo.totalCentavos,
+    divisaoAtiva,
+    formaPagamento,
+    valorRecebido,
+    pagamentosDivididos,
+    clienteSelecionado,
+  });
+
+  const troco = pagamento.trocoCentavos / 100;
 
   function iniciarDivisaoPagamento() {
     const formaInicial = formaPagamento === "Fiado" ? "PIX" : formaPagamento;
-    setPagamentosDivididos([{
-      id: 0,
-      formaPagamento: formaInicial,
-      valor: totalComDesconto.toFixed(2),
-    }]);
-    setProximoPagamentoId(1);
+
+    const segundaForma = formaInicial === "Dinheiro" ? "PIX" : "Dinheiro";
+
+    setPagamentosDivididos([
+      {
+        id: 0,
+        formaPagamento: formaInicial,
+        valor: "",
+      },
+      {
+        id: 1,
+        formaPagamento: segundaForma,
+        valor: "",
+      },
+    ]);
+
+    setProximoPagamentoId(2);
     setDivisaoAtiva(true);
+    setMensagem("");
   }
 
   function adicionarPagamentoDividido() {
-    if (pagamentosDivididos.length >= 2) return;
+    if (pagamentosDivididos.length >= 4) return;
 
     setPagamentosDivididos((pagamentos) => [
       ...pagamentos,
@@ -646,741 +596,1750 @@ function VendasPage() {
   function atualizarPagamentoDividido(id, campo, valor) {
     setPagamentosDivididos((pagamentos) =>
       pagamentos.map((pagamento) =>
-        pagamento.id === id ? { ...pagamento, [campo]: valor } : pagamento
-      )
+        pagamento.id === id ? { ...pagamento, [campo]: valor } : pagamento,
+      ),
     );
   }
 
-  // --- FINALIZAR VENDA (ASYNC PARA BACKEND) ---
-  async function finalizarVenda() {
-    setErroVenda(null);
-
-    if (erroDesconto) {
-      setMensagem("Corrija o desconto antes de finalizar.");
+  function solicitarAtualizacaoCaixa() {
+    if (processando || travaFinalizacao.current) {
       return;
     }
 
-    if (carrinho.length === 0) {
+    setSituacaoConsultaCaixa("carregando");
+    setVersaoConsultaCaixa((versao) => versao + 1);
+  }
 
-      setMensagem("O carrinho está vazio!")
-
-      setTimeout(
-        () => setMensagem(""),
-        3000
-      )
-
-      return
+  function aplicarCaixaConsultado(caixa) {
+    if (caixa.status === "FECHADO") {
+      setUltimoCaixaFechado(caixa);
+      setCaixaAtual(null);
+    } else {
+      setCaixaAtual(caixa);
     }
 
-    if (!caixaEfetivo) {
-      setMensagem(
-        caixasAbertos.length === 0
-          ? "Não há caixa aberto. Abra um caixa para vender."
-          : "Selecione o caixa em que a venda será registrada."
+    setSituacaoConsultaCaixa("pronto");
+  }
+
+  async function atualizarResumoAposOperacao(idCaixa, mensagemSucesso) {
+    setSituacaoConsultaCaixa("carregando");
+
+    try {
+      const contexto = await consultarContextoCaixaPdv(idOperadorAtual);
+
+      const caixa = contexto.relatorio
+        ? adaptarCaixaApi(contexto.relatorio)
+        : null;
+
+      if (!caixa || caixa.id !== Number(idCaixa)) {
+        throw new Error("Não foi possível conferir o caixa da operação.");
+      }
+
+      aplicarListaCaixas(contexto.caixas);
+
+      if (caixa.operador.id !== idOperadorAtual) {
+        throw new Error("O relatório não pertence ao operador atual.");
+      }
+
+      aplicarCaixaConsultado(caixa);
+      setMensagemCaixa(
+        mensagemSucesso +
+        (caixa.status === "FECHADO" ? " O caixa consta como fechado." : ""),
       );
-      setTimeout(() => setMensagem(""), 4000);
+    } catch {
+      setSituacaoConsultaCaixa("erro");
+      setMensagemCaixa(
+        mensagemSucesso +
+        " O resumo não pôde ser atualizado. Use Atualizar dados para conferir. Não repita a operação já confirmada.",
+      );
+    }
+  }
+
+  // --- ABRIR CAIXA ---
+
+  async function abrirCaixa() {
+    if (processando || travaFinalizacao.current) {
       return;
     }
 
-    if (divisaoAtiva && Math.abs(restantePagamentoDividido) > 0.009) {
-      setMensagem("Distribua o valor total entre as formas de pagamento.");
+    setMensagemCaixa("");
+
+    if (situacaoConsultaCaixa !== "pronto") {
+      setMensagemCaixa("Atualize os dados do caixa antes de abrir outro.");
+      return;
+    }
+
+    if (!podeAbrirFecharCaixa) {
+      setMensagemCaixa("Seu usuário não tem permissão para abrir caixas.");
+      return;
+    }
+
+    if (!operadorAtual || caixaAtual) {
+      setMensagemCaixa(
+        caixaAtual
+          ? "Você já possui um caixa aberto."
+          : "Entre novamente no sistema.",
+      );
+      return;
+    }
+
+    travaFinalizacao.current = true;
+    setProcessando(true);
+
+    try {
+      const dados = await abrirCaixaApi(valorAbertura);
+
+      setValorAbertura("");
+      setUltimoCaixaFechado(null);
+
+      await atualizarResumoAposOperacao(
+        dados?.id,
+        "Abertura do caixa confirmada.",
+      );
+    } catch (erro) {
+      if (erro.request || erro.response) {
+        setSituacaoConsultaCaixa("erro");
+      }
+
+      setMensagemCaixa(
+        mensagemErroCaixa(erro, "Não foi possível abrir o caixa.", true),
+      );
+    } finally {
+      travaFinalizacao.current = false;
+      setProcessando(false);
+    }
+  }
+
+  function fecharModalAoClicarFora(event) {
+    if (processando || travaFinalizacao.current) {
+      return;
+    }
+
+    const modal = event.currentTarget;
+
+    if (event.target !== modal) {
+      return;
+    }
+
+    const limites = modal.getBoundingClientRect();
+
+    const clicouFora =
+      event.clientX < limites.left ||
+      event.clientX > limites.right ||
+      event.clientY < limites.top ||
+      event.clientY > limites.bottom;
+
+    if (clicouFora) {
+      modal.close();
+    }
+  }
+
+  async function fazerSangria() {
+    if (processando || travaFinalizacao.current) {
+      return;
+    }
+
+    setMensagemCaixa("");
+
+    if (
+      situacaoConsultaCaixa !== "pronto" ||
+      !caixaAtual ||
+      caixaAtual.status !== "ABERTO" ||
+      caixaAtual.operador.id !== idOperadorAtual
+    ) {
+      setMensagemCaixa(
+        "Consulte o seu caixa aberto antes de registrar a sangria.",
+      );
+      return;
+    }
+
+    if (!podeMovimentarCaixa) {
+      setMensagemCaixa(
+        "Seu usuário não tem permissão para registrar sangrias.",
+      );
+      return;
+    }
+
+    travaFinalizacao.current = true;
+    setProcessando(true);
+
+    try {
+      await registrarSangriaApi(
+        caixaAtual.id,
+        valorSangria,
+        motivoSangria,
+      );
+
+      setValorSangria("");
+      setMotivoSangria("");
+
+      await atualizarResumoAposOperacao(
+        caixaAtual.id,
+        "Sangria registrada.",
+      );
+    } catch (erro) {
+      if (erro.request || erro.response) {
+        setSituacaoConsultaCaixa("erro");
+      }
+
+      setMensagemCaixa(
+        mensagemErroCaixa(
+          erro,
+          "Não foi possível registrar a sangria.",
+          true,
+        ),
+      );
+    } finally {
+      travaFinalizacao.current = false;
+      setProcessando(false);
+    }
+  }
+
+  // --- FECHAR CAIXA ---
+
+  async function confirmarFechamento() {
+    if (processando || travaFinalizacao.current) {
+      return;
+    }
+
+    setMensagemCaixa("");
+
+    if (
+      situacaoConsultaCaixa !== "pronto" ||
+      !caixaAtual ||
+      caixaAtual.status !== "ABERTO" ||
+      caixaAtual.operador.id !== idOperadorAtual
+    ) {
+      setMensagemCaixa("Consulte o seu caixa aberto antes de fechar.");
+      return;
+    }
+
+    if (!podeAbrirFecharCaixa) {
+      setMensagemCaixa("Seu usuário não tem permissão para fechar caixas.");
+      return;
+    }
+
+    if (carrinho.length > 0) {
+      setMensagemCaixa(
+        "Finalize a venda em andamento ou remova os itens do carrinho antes de fechar.",
+      );
+      return;
+    }
+
+    if (!conferenciaFechamento || conferenciaFechamento.erro) {
+      setMensagemCaixa(
+        conferenciaFechamento?.erro || "Confira os valores do fechamento.",
+      );
+      return;
+    }
+
+    travaFinalizacao.current = true;
+    setProcessando(true);
+    let fechamentoEnviado = false;
+
+    try {
+      const relatorio = await consultarCaixa(caixaAtual.id);
+      const caixaConferido = adaptarCaixaApi(relatorio);
+
+      if (caixaConferido.operador.id !== idOperadorAtual) {
+        throw new Error("O relatório não pertence ao operador atual.");
+      }
+
+      aplicarCaixaConsultado(caixaConferido);
+
+      if (caixaConferido.status !== "ABERTO") {
+        setMensagemCaixa("Este caixa já foi fechado.");
+        return;
+      }
+
+      const esperadoCentavos =
+        caixaConferido.resumo.dinheiroEsperadoCentavos;
+      const informadoCentavos = paraCentavos(valorContadoFechamento);
+      const diferencaCentavos = informadoCentavos - esperadoCentavos;
+
+      if (diferencaCentavos !== 0 && !motivoDiferenca.trim()) {
+        setMensagemCaixa("Informe o motivo da diferença antes de fechar.");
+        return;
+      }
+
+      const confirmou = window.confirm(
+        [
+          "Fechar o caixa nº " + caixaConferido.numero + "?",
+          "",
+          "Esperado: " + formatarDinheiro(esperadoCentavos),
+          "Contado: " + formatarDinheiro(informadoCentavos),
+          "Diferença: " + formatarDinheiro(diferencaCentavos),
+          "",
+          "Após confirmar, novas vendas exigirão outro caixa aberto.",
+        ].join("\n"),
+      );
+
+      if (!confirmou) {
+        return;
+      }
+
+      fechamentoEnviado = true;
+
+      const dados = await fecharCaixaApi(
+        caixaConferido.id,
+        valorContadoFechamento,
+        motivoDiferenca,
+      );
+
+      setCaixasAbertos((lista) =>
+        lista.filter((caixa) => caixa.id !== caixaConferido.id)
+      );
+
+      setIdCaixaVenda((atual) =>
+        atual === String(caixaConferido.id) ? "" : atual
+      );
+
+      setCaixaAtual(null);
+      setUltimoCaixaFechado(null);
+      setValorContadoFechamento("");
+      setMotivoDiferenca("");
+
+      try {
+        const caixa = adaptarCaixaApi({
+          caixa: dados,
+          observacao: motivoDiferenca.trim(),
+        });
+
+        if (
+          caixa.id !== caixaConferido.id ||
+          caixa.operador.id !== idOperadorAtual ||
+          caixa.status !== "FECHADO"
+        ) {
+          throw new Error("Resposta de fechamento incompatível.");
+        }
+
+        setUltimoCaixaFechado(caixa);
+        setSituacaoConsultaCaixa("pronto");
+        setMensagemCaixa("Caixa fechado com sucesso.");
+      } catch {
+        setSituacaoConsultaCaixa("erro");
+        setMensagemCaixa(
+          "O fechamento foi confirmado, mas os dados retornados não puderam ser exibidos. Use Atualizar dados para conferir.",
+        );
+      }
+    } catch (erro) {
+      if (erro.request || erro.response) {
+        setSituacaoConsultaCaixa("erro");
+      }
+
+      setMensagemCaixa(
+        mensagemErroCaixa(
+          erro,
+          fechamentoEnviado
+            ? "Não foi possível confirmar o fechamento. Atualize os dados antes de repetir."
+            : "Não foi possível conferir os valores. Nenhum fechamento foi enviado.",
+          fechamentoEnviado,
+        ),
+      );
+    } finally {
+      travaFinalizacao.current = false;
+      setProcessando(false);
+    }
+  }
+
+  async function finalizarVenda() {
+    if (processando || travaFinalizacao.current) {
+      return;
+    }
+
+    setMensagem("");
+
+
+    if (
+      situacaoConsultaCaixa !== "pronto" ||
+      !operadorAtual ||
+      !caixaDaVenda ||
+      caixaDaVenda.status !== "ABERTO"
+    ) {
+      setMensagem("Selecione um caixa aberto para esta venda.");
+      return;
+    }
+
+    if (resumo.erro || !pagamento.valido || !responsavelVenda) {
+      setMensagem(
+        resumo.erro ||
+        pagamento.erro ||
+        "Selecione o responsável pela venda.",
+      );
       return;
     }
 
     if (
-      !divisaoAtiva &&
-      formaPagamento === "Dinheiro" &&
-      valorRecebido !== "" &&
-      Number(valorRecebido) + 0.009 < totalComDesconto
+      responsavelVenda.id !== idOperadorAtual &&
+      !temPermissao("vendas_atribuir")
     ) {
-      setMensagem("O valor recebido é menor que o total da venda.");
-      return;
-    }
-
-    if (fiadoAtivo && !clientesFiado.some((cliente) => String(cliente.idCliente) === String(clienteSelecionado))) {
       setMensagem(
-        clientesFiado.length === 0
-          ? "Nenhum cliente liberado para fiado. Cadastre em Registro de Fiado."
-          : "Selecione o cliente do fiado."
+        "Você não tem permissão para atribuir a venda a outro responsável.",
       );
       return;
     }
 
-    try {
-
-      const venda = {
-
-        idCaixa:
-
-          Number(caixaEfetivo),
-
-        // Só envia o responsável quando há permissão para escolher; senão vale o usuário logado.
-        ...(podeEscolherResponsavel && responsavelEfetivo
-          ? { idFuncionario: Number(responsavelEfetivo) }
-          : {}),
-
-        idCliente:
-
-          formaPagamento === "Fiado"
-            ? Number(clienteSelecionado)
-            : null,
-
-        formaPagamento:
-
-          formaPagamento,
-
-        pago:
-
-          formaPagamento !== "Fiado",
-
-        itens:
-
-          carrinho.map(item => ({
-
-            idProduto:
-
-              item.idProduto,
-
-            quantidade:
-
-              item.quantidade
-
-          }))
-      }
-
-      // Desconto em R$ ou % (o backend recalcula e grava quem autorizou: o usuário logado).
-      if (descontoAplicado > 0) {
-        venda.descontoTipo = descontoTipo
-        venda.descontoValor = descontoTipo === "PERCENTUAL"
-          ? Number(descontoDigitado.toFixed(2))
-          : Number(descontoAplicado.toFixed(2))
-      }
-
-      // Pagamento dividido, ou dinheiro com valor recebido (para registrar o troco).
-      if (divisaoAtiva) {
-        venda.pagamentos = pagamentosDivididos.map(pagamento => ({
-          forma: CODIGO_FORMA_PAGAMENTO[pagamento.formaPagamento],
-          valorRecebido: Number(pagamento.valor)
-        }))
-        venda.formaPagamento = venda.pagamentos[0].forma
-        venda.pago = true
-        venda.idCliente = null
-      } else if (formaPagamento === "Dinheiro" && Number(valorRecebido) > 0) {
-        venda.pagamentos = [{
-          forma: "DINHEIRO",
-          valorRecebido: Number(valorRecebido)
-        }]
-      }
-
-      const resposta = await api.post("/eventos/venda", venda, autenticacao())
-      // O total cobrado é o do back (promoção e desconto calculados lá).
-      const vendaGravada = resposta.data ?? {}
-      const totalCobrado = vendaGravada.total != null ? Number(vendaGravada.total) : null
-      const recalculado = totalCobrado != null && Math.abs(totalCobrado - totalComDesconto) > 0.009
-
-      setCarrinho([])
-      setItensBloqueados({})
-      sessionStorage.removeItem(CHAVE_CARRINHO)
-
-      setTextoBusca("")
-      setDesconto("")
-      setValorRecebido("")
-      setDivisaoAtiva(false)
-      setPagamentosDivididos([])
-
-      setVersaoPromocoes((v) => v + 1)
-      setVersaoEstoque((v) => v + 1)
-      buscaRef.current?.focus()
-      setUltimaVenda(vendaGravada.idEvento ? { id: vendaGravada.idEvento, total: totalCobrado } : null)
-
-      setMensagem(
-        totalCobrado == null
-          ? "Venda registrada com sucesso!"
-          : `Venda${vendaGravada.idEvento ? ` #${vendaGravada.idEvento}` : ""} registrada. Total cobrado: R$ ${totalCobrado.toFixed(2)}.`
-            + (recalculado ? " O sistema recalculou o valor (preço ou promoção mudou desde a tela)." : "")
+    if (
+      !pagamento.pago &&
+      !clientes.some(
+        (cliente) => Number(cliente.idCliente) === pagamento.clienteId,
       )
-
-      setTimeout(
-        () => setMensagem(""),
-        recalculado ? 8000 : 4000
-      )
-
-    } catch (erro) {
-
-      if (erro.response) {
-        console.error("Erro backend:", textoDoErro(erro.response.data))
-      }
-
-      console.error(erro)
-
-      const status = erro.response?.status
-      const detalhe = mensagemDoBack(erro.response?.data)
-      // Caixa fechado ou inexistente: atualiza a lista para o operador escolher outro.
-      if (status === 404 || status === 409) setVersaoCaixas((v) => v + 1)
-      // 400 pode ser pagamento que não soma o total promocional: atualiza as promoções exibidas.
-      if (status === 400) setVersaoPromocoes((v) => v + 1)
-
-      // Produto excluído: marca o item no carrinho (que não é limpo) e tira o produto da busca.
-      const bloqueado = status === 400 ? itemBloqueado(detalhe) : null
-      if (bloqueado) {
-        setItensBloqueados((atuais) => ({ ...atuais, [bloqueado.idProduto]: bloqueado.aviso }))
-        setProdutosBanco((lista) => lista.filter((produto) => produto.idProduto !== bloqueado.idProduto))
-      }
-
-      // Erro fica junto ao botão (não some com o tempo); o carrinho é mantido para o operador corrigir.
-      setMensagem("")
-      setErroVenda({
-        carrinho,
-        texto: bloqueado
-          ? "Venda não finalizada: há item excluído do cadastro no carrinho. Veja o aviso no item."
-          : detalhe && [400, 403, 404, 409].includes(status)
-            ? detalhe
-            : "Erro ao finalizar venda."
-      })
-      return
+    ) {
+      setMensagem("Selecione um cliente válido para o fiado.");
+      return;
     }
 
-    setTimeout(() => setMensagem(""), 5000);
+    if (
+      confirmacaoVendaPendente &&
+      !window.confirm(
+        "A tentativa anterior ficou sem confirmação. Confira com o responsável antes de continuar. Você confirmou que aquela venda NÃO foi registrada?",
+      )
+    ) {
+      setMensagem("Mantenha o carrinho para conferir a tentativa anterior.");
+      return;
+    }
+
+    setConfirmacaoVendaPendente(false);
+    travaFinalizacao.current = true;
+    setProcessando(true);
+
+    let envioIniciado = false;
+    let registroConfirmado = false;
+
+    try {
+      const produtosAtuais = await listarProdutosPdv();
+      setProdutosBanco(produtosAtuais);
+
+      const itensAtualizados = carrinho.map((item) => {
+        const produto = produtosAtuais.find(
+          (atual) => atual.idProduto === item.idProduto,
+        );
+
+        if (!produto) {
+          throw new Error(
+            "O produto " + item.nome + " não está disponível.",
+          );
+        }
+
+        return {
+          ...item,
+          preco: produto.preco,
+          precoOriginal: produto.precoOriginal,
+          nomePromocao: produto.nomePromocao,
+          estoque: produto.estoque,
+        };
+      });
+
+      const precoAlterado = itensAtualizados.some(
+        (item, indice) =>
+          paraCentavos(item.preco) !==
+          paraCentavos(carrinho[indice].preco),
+      );
+
+      setCarrinho(itensAtualizados);
+
+      if (precoAlterado) {
+        setMensagem(
+          "Os preços foram atualizados. Confira o total e os pagamentos antes de finalizar.",
+        );
+        return;
+      }
+
+      if (
+        Number(localStorage.getItem("idFuncionario")) !==
+        idOperadorRascunho
+      ) {
+        throw new Error(
+          "O usuário mudou. Recarregue a página antes de vender.",
+        );
+      }
+
+      const rascunhoSalvo = salvarRascunhoPdv(idOperadorRascunho, {
+        ...rascunhoAtual,
+        carrinho: itensAtualizados,
+        confirmacaoVendaPendente: true,
+      });
+
+      if (!rascunhoSalvo) {
+        throw new Error(
+          "Não foi possível salvar o carrinho nesta aba. Verifique o armazenamento do navegador antes de finalizar.",
+        );
+      }
+
+      setConfirmacaoVendaPendente(true);
+
+
+      envioIniciado = true;
+
+      const dados = await registrarVendaPdv({
+        idCaixa: caixaDaVenda.id,
+        idResponsavel: responsavelVenda.id,
+        carrinho: itensAtualizados,
+        resumo,
+        divisaoAtiva,
+        formaPagamento,
+        valorRecebido,
+        pagamentosDivididos,
+        clienteSelecionado,
+      });
+
+      let venda;
+
+      try {
+        if (
+          !Number.isSafeInteger(dados?.idEvento) ||
+          dados.idEvento <= 0 ||
+          Number(dados.idCaixa) !== caixaDaVenda.id ||
+          dados.status !== "CONCLUIDA" ||
+          dados.pago !== pagamento.pago
+        ) {
+          throw new Error("Resposta da venda incompleta.");
+        }
+
+        const converter = (valor) => {
+          if (
+            (typeof valor !== "number" && typeof valor !== "string") ||
+            String(valor).trim() === ""
+          ) {
+            throw new Error("Valor ausente na resposta da venda.");
+          }
+
+          return paraCentavos(valor);
+        };
+
+        const subtotalCentavos = converter(dados.subtotal);
+        const descontoCentavos = converter(dados.descontoValor);
+        const totalCentavos = converter(dados.total);
+
+        const trocoCentavos = dados.pago
+          ? pagamento.totalInformadoCentavos - totalCentavos
+          : 0;
+
+        if (
+          totalCentavos <= 0 ||
+          subtotalCentavos - descontoCentavos !== totalCentavos ||
+          !Number.isSafeInteger(trocoCentavos) ||
+          trocoCentavos < 0
+        ) {
+          throw new Error("Totais inconsistentes na resposta da venda.");
+        }
+
+        venda = {
+          id: dados.idEvento,
+          idCaixa: caixaDaVenda.id,
+          data: dados.dataHoraEvento || null,
+          operador: {
+            id: operadorAtual.id,
+            nome: operadorAtual.nome,
+          },
+          responsavel: {
+            id: dados.funcionario?.idFuncionario ?? responsavelVenda.id,
+            nome: dados.funcionario?.nomeUsuario || responsavelVenda.nome,
+          },
+          subtotalCentavos,
+          descontoCentavos,
+          totalCentavos,
+          trocoCentavos,
+          pago: dados.pago,
+          idCliente: pagamento.pago ? null : pagamento.clienteId,
+        };
+      } catch {
+        setConfirmacaoVendaPendente(true);
+        setSituacaoConsultaCaixa("erro");
+        setMensagem(
+          "O servidor respondeu, mas a venda não pôde ser conferida. Carrinho mantido. Atualize o caixa e confira o registro com o responsável antes de repetir.",
+        );
+        return;
+      }
+
+      registroConfirmado = true;
+      apagarRascunhoPdv(idOperadorRascunho);
+      setConfirmacaoVendaPendente(false);
+
+      setUltimaVenda(venda);
+      setCarrinho([]);
+      dialogoPagamentoRef.current?.close();
+
+      setIdResponsavelVenda(String(idOperadorAtual));
+      setDesconto("");
+      setValorRecebido("");
+      setClienteSelecionado("");
+      setFormaPagamento("PIX");
+      setDivisaoAtiva(false);
+      setPagamentosDivididos([]);
+      setTextoBusca("");
+
+      const mensagemSucesso =
+        "Venda nº " +
+        venda.id +
+        " registrada. Total: " +
+        formatarDinheiro(venda.totalCentavos) +
+        (venda.trocoCentavos > 0
+          ? ". Troco: " + formatarDinheiro(venda.trocoCentavos)
+          : ".");
+
+      setMensagem(mensagemSucesso);
+      setSituacaoConsultaCaixa("carregando");
+
+      const resultados = await Promise.allSettled([
+        listarProdutosPdv(),
+        consultarContextoCaixaPdv(idOperadorAtual),
+      ]);
+
+      const avisos = [];
+
+      if (resultados[0].status === "fulfilled") {
+        setProdutosBanco(resultados[0].value);
+      } else {
+        setProdutosBanco([]);
+        avisos.push("Produtos indisponíveis; recarregue a página.");
+      }
+
+      try {
+        if (resultados[1].status !== "fulfilled") {
+          throw new Error("Resumo indisponível.");
+        }
+
+        const contexto = resultados[1].value;
+
+        aplicarListaCaixas(contexto.caixas);
+
+        const caixa = contexto.relatorio
+          ? adaptarCaixaApi(contexto.relatorio)
+          : null;
+
+        if (caixa) {
+          if (caixa.operador.id !== idOperadorAtual) {
+            throw new Error("Operador incompatível.");
+          }
+
+          aplicarCaixaConsultado(caixa);
+        } else {
+          setCaixaAtual(null);
+          setSituacaoConsultaCaixa("pronto");
+        }
+      } catch {
+        setSituacaoConsultaCaixa("erro");
+        setMensagemCaixa(
+          "Venda registrada. Use Atualizar dados para conferir o caixa.",
+        );
+        avisos.push("Atualize os dados do caixa antes de continuar.");
+      }
+
+      setMensagem([mensagemSucesso, ...avisos].join(" "));
+    } catch (erro) {
+      if (registroConfirmado) {
+        setSituacaoConsultaCaixa("erro");
+        setMensagem(
+          "Venda registrada. Atualize os dados antes de continuar.",
+        );
+      } else {
+        const semConfirmacao =
+          envioIniciado &&
+          ((!erro.response && erro.request) ||
+            erro.response?.status >= 500);
+
+        if (semConfirmacao) {
+          setConfirmacaoVendaPendente(true);
+          setSituacaoConsultaCaixa("erro");
+        } else if (envioIniciado) {
+          setConfirmacaoVendaPendente(false);
+
+          salvarRascunhoPdv(idOperadorRascunho, {
+            ...rascunhoAtual,
+            confirmacaoVendaPendente: false,
+          });
+        }
+
+        if (envioIniciado && [404, 409].includes(erro.response?.status)) {
+          setSituacaoConsultaCaixa("carregando");
+          setVersaoConsultaCaixa((versao) => versao + 1);
+        }
+
+        setMensagem(
+          mensagemErroCaixa(
+            erro,
+            envioIniciado
+              ? "A venda não foi confirmada. O carrinho foi mantido."
+              : "Não foi possível conferir os produtos. Nenhuma venda foi enviada.",
+            envioIniciado,
+          ),
+        );
+      }
+    } finally {
+      travaFinalizacao.current = false;
+      setProcessando(false);
+    }
   }
+
+  const ultimasVendas = ultimaVenda ? [ultimaVenda] : [];
 
   return (
     <div className="vendas-container">
       <header className="vendas-page-header">
         <div>
           <h1>Frente de Caixa</h1>
-          <p>Registre produtos e finalize vendas com facilidade.</p>
+          <p role="status">
+            {mensagem || "Registre produtos e finalize vendas com facilidade."}
+          </p>
         </div>
-        <span className="nova-venda-status">
-          <span className="nova-venda-status-indicador" aria-hidden="true" />
-          Nova venda
-        </span>
+        <div className="pdv-barra-caixa">
+          <div>
+            <strong title={caixaDaVenda?.responsavel}>
+              {rotuloCaixaVenda}
+            </strong>
+
+            <span>{operadorAtual?.nome ?? "Operador não identificado"}</span>
+          </div>
+
+          <button
+            type="button"
+            disabled={processando}
+            onClick={() => dialogoCaixaRef.current?.showModal()}
+          >
+            {caixaAtual
+              ? "Gerenciar caixa"
+              : podeAbrirFecharCaixa
+                ? "Abrir caixa"
+                : "Consultar caixa"}
+          </button>
+        </div>
       </header>
 
-      <section className="pdv-caixa" aria-label="Caixa e responsável">
-        <label className="pdv-caixa-campo">
-          <span>Caixa</span>
+      <dialog
+        ref={dialogoCaixaRef}
+        className="pdv-dialogo pdv-dialogo-caixa"
+        aria-labelledby="titulo-dialogo-caixa"
+        onClick={fecharModalAoClicarFora}
+        onCancel={(event) => {
+          if (processando || travaFinalizacao.current) {
+            event.preventDefault();
+          }
+        }}
+      >
+        <header className="pdv-dialogo-cabecalho">
+          <h2 id="titulo-dialogo-caixa">Operações do caixa</h2>
+
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <button
+              type="button"
+              onClick={solicitarAtualizacaoCaixa}
+              disabled={processando || situacaoConsultaCaixa === "carregando"}
+            >
+              Atualizar dados
+            </button>
+            <button
+              type="button"
+              disabled={processando}
+              onClick={() => dialogoCaixaRef.current?.close()}
+            >
+              Voltar à venda
+            </button>
+          </div>
+        </header>
+
+        <label
+          className="pdv-responsavel-venda"
+          htmlFor="caixa-da-venda"
+        >
+          Caixa da venda
+
           <select
-            value={caixaEfetivo}
-            onChange={(event) => escolherCaixa(event.target.value)}
-            disabled={caixasAbertos.length === 0}
+            id="caixa-da-venda"
+            value={caixaDaVenda ? idCaixaVenda : ""}
+            disabled={
+              processando ||
+              situacaoConsultaCaixa === "carregando"
+            }
+            onChange={(event) => {
+              setIdCaixaVenda(event.target.value);
+              setMensagem("");
+            }}
           >
-            <option value="">
-              {caixasAbertos.length === 0 ? "Nenhum caixa aberto" : "Selecione o caixa"}
-            </option>
+            <option value="">Selecione o caixa</option>
+
             {caixasAbertos.map((caixa) => (
               <option key={caixa.id} value={caixa.id}>
-                Caixa de {caixa.responsavel} · aberto {horaDeAbertura(caixa.abertoEm)}
+                Caixa {String(caixa.id).padStart(3, "0")}
+                {" — "}
+                {caixa.responsavel}
               </option>
             ))}
           </select>
         </label>
 
-        <div className="pdv-caixa-campo">
-          <span>Operador</span>
-          <strong>{nomeLogado || "—"}</strong>
-        </div>
+        <section
+          className="pdv-caixa"
+          aria-label="Identificação do meu caixa"
+        >
+          <h3>Meu caixa — operações do operador logado</h3>
+          <div className="pdv-caixa-identificacao">
+            <div>
+              <span>Caixa</span>
 
-        {podeEscolherResponsavel && (
-          <label className="pdv-caixa-campo">
-            <span>Responsável pela venda</span>
-            <select
-              value={responsavelEfetivo}
-              onChange={(event) => setResponsavelSelecionado(event.target.value)}
+              <strong>{rotuloCaixa}</strong>
+            </div>
+
+            <div>
+              <span>Operador</span>
+
+              <strong>{operadorAtual?.nome || "Não identificado"}</strong>
+            </div>
+
+            <span
+              className={
+                caixaAtual && situacaoConsultaCaixa === "pronto"
+                  ? "pdv-caixa-status aberto"
+                  : "pdv-caixa-status fechado"
+              }
             >
-              {responsaveis.map((funcionario) => (
-                <option key={funcionario.id} value={funcionario.id}>
-                  {funcionario.nome}{String(funcionario.id) === idLogado ? " (você)" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </section>
+              {situacaoConsultaCaixa !== "pronto"
+                ? "A conferir"
+                : caixaAtual
+                  ? "Aberto"
+                  : "Fechado"}
+            </span>
+          </div>
 
-      {!carregandoCaixas && caixasAbertos.length === 0 && (
-        <div className="aviso aviso-alerta pdv-caixa-aviso" role="alert">
-          Nenhum caixa aberto: não é possível finalizar vendas.{" "}
-          {podeAbrirCaixa
-            ? <Link to="/caixas">Abrir um caixa</Link>
-            : "Peça a quem tem permissão para abrir o caixa."}
-        </div>
-      )}
+          {caixaAtual ? (
+            <p className="pdv-caixa-fundo">
+              Valor inicial em dinheiro:{" "}
+              <strong translate="no">
+                {formatarDinheiro(caixaAtual.fundoInicialCentavos)}
+              </strong>
+            </p>
+          ) : (
+            <div className="pdv-caixa-abertura">
+              <label htmlFor="valor-abertura">
+                Valor inicial em dinheiro (R$)
+                <input
+                  id="valor-abertura"
+                  disabled={
+                    processando ||
+                    situacaoConsultaCaixa !== "pronto" ||
+                    !podeAbrirFecharCaixa
+                  }
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  value={valorAbertura}
+                  onChange={(event) => {
+                    setValorAbertura(event.target.value);
+                    setMensagemCaixa("");
+                  }}
+                />
+              </label>
 
-      <div className="pdv-grid">
-        <section className="produtos-venda-section pdv-catalogo" aria-labelledby="pdv-produtos-titulo">
-          <h2 id="pdv-produtos-titulo" className="somente-leitor">Produtos</h2>
-          <input
-            ref={buscaRef}
-            type="search"
-            className="pdv-busca-input"
-            value={textoBusca}
-            onChange={(event) => setTextoBusca(event.target.value)}
-            onKeyDown={teclaNaBusca}
-            placeholder="Buscar por nome ou código (ex.: 12)..."
-            aria-label="Buscar produto por nome ou código"
-            aria-describedby="pdv-busca-dica"
-            autoFocus
-          />
-
-          <div className="pdv-filtros">
-            <div className="pdv-chips" role="group" aria-label="Filtrar por categoria">
               <button
                 type="button"
-                className="pdv-chip"
-                aria-pressed={categoriaFiltro === ""}
-                onClick={() => setCategoriaFiltro("")}
+                onClick={abrirCaixa}
+                disabled={
+                  processando ||
+                  situacaoConsultaCaixa !== "pronto" ||
+                  !podeAbrirFecharCaixa
+                }
               >
-                Todos
+                Abrir caixa
               </button>
-              {categorias.map((categoria) => (
-                <button
-                  key={categoria}
-                  type="button"
-                  className="pdv-chip"
-                  aria-pressed={categoriaFiltro === categoria}
-                  onClick={() => setCategoriaFiltro(categoriaFiltro === categoria ? "" : categoria)}
-                >
-                  {rotuloCategoria(categoria)}
-                </button>
-              ))}
             </div>
-            <label className="pdv-ordenar">
-              <span>Ordenar</span>
-              <select value={ordenacao} onChange={(event) => setOrdenacao(event.target.value)}>
-                {Object.entries(ORDENACOES).map(([codigo, { rotulo }]) => (
-                  <option key={codigo} value={codigo}>{rotulo}</option>
+          )}
+
+          {caixaAtual && (
+            <p className="pdv-caixa-fundo" aria-live="polite">
+              Vendas registradas neste caixa:{" "}
+              <strong>{resumoCaixa?.quantidadeVendas ?? "—"}</strong>
+            </p>
+          )}
+
+          {situacaoConsultaCaixa === "pronto" &&
+            resumoCaixa &&
+            (resumoCaixa.erro ? (
+              <p className="pdv-caixa-erro" role="alert">
+                {resumoCaixa.erro}
+              </p>
+            ) : (
+              <details className="pdv-caixa-resumo" name="operacoes-caixa">
+                <summary>
+                  <span>Ver resumo do caixa</span>
+
+                  <strong translate="no">
+                    Dinheiro esperado:{" "}
+                    {formatarDinheiro(resumoCaixa.dinheiroEsperadoCentavos)}
+                  </strong>
+                </summary>
+
+                <div className="pdv-caixa-totais">
+                  <div>
+                    <span>Total de sangrias</span>
+
+                    <strong translate="no">
+                      {formatarDinheiro(resumoCaixa.sangriasCentavos)}
+                    </strong>
+                  </div>
+
+                  <div>
+                    <span>Total das vendas</span>
+
+                    <strong translate="no">
+                      {formatarDinheiro(resumoCaixa.totalVendasCentavos)}
+                    </strong>
+                  </div>
+
+                  {Object.entries(resumoCaixa.porForma).map(
+                    ([forma, valor]) => (
+                      <div key={forma}>
+                        <span>{forma}</span>
+
+                        <strong translate="no">
+                          {formatarDinheiro(valor)}
+                        </strong>
+                      </div>
+                    ),
+                  )}
+
+                  <div>
+                    <span>Vendas em fiado</span>
+
+                    <strong translate="no">
+                      {formatarDinheiro(resumoCaixa.fiadoCentavos)}
+                    </strong>
+                  </div>
+
+                  <div>
+                    <span>Troco devolvido</span>
+
+                    <strong translate="no">
+                      {formatarDinheiro(resumoCaixa.trocoCentavos)}
+                    </strong>
+                  </div>
+                </div>
+              </details>
+            ))}
+
+          {caixaAtual &&
+            situacaoConsultaCaixa === "pronto" &&
+            podeMovimentarCaixa && (
+              <details className="pdv-sangria" name="operacoes-caixa">
+                <summary>Registrar sangria</summary>
+
+                <fieldset
+                  className="pdv-sangria-campos"
+                  disabled={
+                    processando ||
+                    situacaoConsultaCaixa !== "pronto" ||
+                    Boolean(resumoCaixa?.erro)
+                  }
+                >
+                  <p>
+                    Dinheiro disponível:{" "}
+                    <strong translate="no">
+                      {formatarDinheiro(resumoCaixa.dinheiroEsperadoCentavos)}
+                    </strong>
+                  </p>
+
+                  <label htmlFor="valor-sangria">
+                    Valor da sangria (R$)
+                    <input
+                      id="valor-sangria"
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="Ex.: 20,00"
+                      value={valorSangria}
+                      onChange={(event) => {
+                        setValorSangria(event.target.value);
+                        setMensagemCaixa("");
+                      }}
+                    />
+                  </label>
+
+                  <label htmlFor="motivo-sangria">
+                    Motivo
+                    <input
+                      id="motivo-sangria"
+                      type="text"
+                      placeholder="Ex.: retirada para o cofre"
+                      value={motivoSangria}
+                      onChange={(event) => {
+                        setMotivoSangria(event.target.value);
+                        setMensagemCaixa("");
+                      }}
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={fazerSangria}
+                    disabled={!valorSangria.trim() || !motivoSangria.trim()}
+                  >
+                    Confirmar sangria
+                  </button>
+                </fieldset>
+              </details>
+            )}
+
+          {caixaAtual &&
+            situacaoConsultaCaixa === "pronto" &&
+            podeAbrirFecharCaixa && (
+              <details className="pdv-sangria">
+                <summary>Fechar caixa</summary>
+
+                <fieldset
+                  className="pdv-sangria-campos"
+                  disabled={
+                    processando ||
+                    situacaoConsultaCaixa !== "pronto" ||
+                    Boolean(resumoCaixa?.erro)
+                  }
+                >
+                  <p>
+                    Dinheiro esperado:{" "}
+                    <strong translate="no">
+                      {formatarDinheiro(resumoCaixa.dinheiroEsperadoCentavos)}
+                    </strong>
+                  </p>
+
+                  <label htmlFor="dinheiro-contado">
+                    Dinheiro contado na gaveta (R$)
+                    <input
+                      id="dinheiro-contado"
+                      type="text"
+                      inputMode="decimal"
+                      placeholder="Informe o valor que você contou"
+                      value={valorContadoFechamento}
+                      onChange={(event) => {
+                        setValorContadoFechamento(event.target.value);
+                        setMensagemCaixa("");
+                      }}
+                    />
+                  </label>
+
+                  {conferenciaFechamento?.erro ? (
+                    <p>{conferenciaFechamento.erro}</p>
+                  ) : conferenciaFechamento ? (
+                    <p aria-live="polite">
+                      <strong translate="no">
+                        {conferenciaFechamento.diferencaCentavos === 0
+                          ? "Sem diferença"
+                          : conferenciaFechamento.diferencaCentavos < 0
+                            ? `Falta de ${formatarDinheiro(
+                              -conferenciaFechamento.diferencaCentavos,
+                            )}`
+                            : `Sobra de ${formatarDinheiro(
+                              conferenciaFechamento.diferencaCentavos,
+                            )}`}
+                      </strong>
+                    </p>
+                  ) : null}
+
+                  <label htmlFor="motivo-diferenca">
+                    Observação — obrigatória se houver diferença
+                    <input
+                      id="motivo-diferenca"
+                      type="text"
+                      value={motivoDiferenca}
+                      placeholder="Descreva o motivo da falta ou sobra"
+                      onChange={(event) => {
+                        setMotivoDiferenca(event.target.value);
+                        setMensagemCaixa("");
+                      }}
+                    />
+                  </label>
+
+                  {carrinho.length > 0 && (
+                    <p>
+                      Finalize a venda em andamento ou remova os itens do
+                      carrinho antes de fechar.
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={confirmarFechamento}
+                    disabled={
+                      carrinho.length > 0 ||
+                      !conferenciaFechamento ||
+                      Boolean(conferenciaFechamento.erro) ||
+                      (conferenciaFechamento.diferencaCentavos !== 0 &&
+                        !motivoDiferenca.trim())
+                    }
+                  >
+                    Conferir e fechar caixa
+                  </button>
+                </fieldset>
+              </details>
+            )}
+
+          {situacaoConsultaCaixa === "pronto" &&
+            !caixaAtual &&
+            ultimoCaixaFechado?.operador.id === idOperadorAtual && (
+              <div className="pdv-caixa-resumo" role="status">
+                <h3>Caixa nº {ultimoCaixaFechado.numero} fechado</h3>
+
+                <div className="pdv-caixa-totais">
+                  <div>
+                    <span>Dinheiro esperado</span>
+                    <strong translate="no">
+                      {formatarDinheiro(
+                        ultimoCaixaFechado.fechamento.esperadoCentavos,
+                      )}
+                    </strong>
+                  </div>
+
+                  <div>
+                    <span>Dinheiro contado</span>
+                    <strong translate="no">
+                      {formatarDinheiro(
+                        ultimoCaixaFechado.fechamento.informadoCentavos,
+                      )}
+                    </strong>
+                  </div>
+
+                  <div>
+                    <span>Diferença — negativo indica falta</span>
+                    <strong translate="no">
+                      {formatarDinheiro(
+                        ultimoCaixaFechado.fechamento.diferencaCentavos,
+                      )}
+                    </strong>
+                  </div>
+                </div>
+
+                {ultimoCaixaFechado.fechamento.motivoDiferenca && (
+                  <p>
+                    Observação: {ultimoCaixaFechado.fechamento.motivoDiferenca}
+                  </p>
+                )}
+              </div>
+            )}
+
+          {!caixaAtual && !podeAbrirFecharCaixa && (
+            <p>Seu usuário não tem permissão para abrir ou fechar caixas.</p>
+          )}
+
+          {mensagemCaixa && (
+            <p className="pdv-caixa-erro" role="alert">
+              {mensagemCaixa}
+            </p>
+          )}
+        </section>
+      </dialog>
+
+      <fieldset
+        className="pdv-grid"
+        disabled={processando || !caixaDaVenda}
+        aria-label="Dados da venda"
+        style={{
+          border: 0,
+          padding: 0,
+          margin: 0,
+          minWidth: 0,
+        }}
+      >
+        <section className="produtos-venda-section">
+          <div className="busca-produtos">
+            <div className="produtos-venda-heading">
+              <h2>Produtos</h2>
+              <ShoppingCart size={20} aria-hidden="true" />
+            </div>
+            <div className="top-bar pdv-filtros">
+              <div className="pdv-campo-busca">
+                <label htmlFor="pdv-busca">Buscar produto</label>
+
+                <input
+                  id="pdv-busca"
+                  type="search"
+                  className="buscar-input"
+                  placeholder="Digite o nome ou código..."
+                  value={textoBusca}
+                  onChange={(event) => setTextoBusca(event.target.value)}
+                />
+              </div>
+
+              <div className="pdv-campo-categoria">
+                <label htmlFor="pdv-categoria">Categoria</label>
+
+                <select
+                  id="pdv-categoria"
+                  value={categoriaSelecionada}
+                  onChange={(event) =>
+                    setCategoriaSelecionada(event.target.value)
+                  }
+                >
+                  <option value="">Todas as categorias</option>
+
+                  {categoriasDisponiveis.map((categoria) => (
+                    <option key={categoria} value={categoria}>
+                      {categoria}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <p className="pdv-resultado-busca" role="status">
+              {resultadosBusca.length === 0
+                ? "Nenhum produto encontrado."
+                : `${resultadosBusca.length} produto(s) encontrado(s).`}
+            </p>
+
+            {resultadosBusca.length > 0 && (
+              <table className="tabela-busca">
+                <thead>
+                  <tr>
+                    <th>Produto</th>
+                    <th>Estoque</th>
+                    <th>Preço</th>
+                    <th>Ação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {produtosDaPagina.map((produto) => (
+                    <tr key={produto.idProduto}>
+                      <td>
+                        <strong>{produto.nome}</strong>
+
+                        <small className="pdv-codigo-produto">
+                          Código:{" "}
+                          {produto.codigo ??
+                            produto.codigoBarras ??
+                            produto.idProduto}
+                        </small>
+                      </td>
+                      <td>
+                        {["COMBO", "DRINK"].includes(produto.categoria)
+                          ? "Por composição"
+                          : produto.estoque}
+                      </td>
+
+                      <td
+                        translate="no"
+                        title={
+                          produto.nomePromocao
+                            ? `${produto.nomePromocao}. Preço normal: ${formatarDinheiro(
+                              paraCentavos(produto.precoOriginal),
+                            )}`
+                            : undefined
+                        }
+                      >
+                        {formatarDinheiro(paraCentavos(produto.preco))}
+                      </td>
+                      <td>
+                        <button
+                          className="btn-adicionar-carrinho"
+                          onClick={() => adicionarAoCarrinho(produto)}
+                        >
+                          + Add
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+
+            <PaginacaoPdv
+              pagina={paginaProdutosAtual}
+              total={totalPaginasProdutos}
+              onChange={setPaginaProdutos}
+              rotulo="Páginas dos produtos"
+            />
+          </div>
+
+          <div className="carrinho-items">
+            <div className="produtos-venda-heading">
+              <h2>Carrinho</h2>
+              <span>{carrinho.length} produto(s)</span>
+            </div>
+
+            <label
+              className="pdv-responsavel-venda"
+              htmlFor="responsavel-venda"
+            >
+              Responsável pela venda
+              <select
+                id="responsavel-venda"
+                value={idResponsavelVenda}
+                onChange={(event) => {
+                  setIdResponsavelVenda(event.target.value);
+                  setMensagem("");
+                }}
+              >
+                <option value="">Selecione o responsável</option>
+
+                {responsaveis.map((funcionario) => (
+                  <option key={funcionario.id} value={String(funcionario.id)}>
+                    {funcionario.nome}
+                  </option>
                 ))}
               </select>
             </label>
-          </div>
 
-          <p id="pdv-busca-dica" className="pdv-contagem" role="status">
-            {resultadosBusca.length} {resultadosBusca.length === 1 ? "produto" : "produtos"}
-            {resultadosBusca.length === 1 && termo ? " · Enter adiciona ao carrinho" : ""}
-          </p>
-
-          {resultadosBusca.length === 0 ? (
-            <p className="busca-vazia">Nenhum produto encontrado.</p>
-          ) : (
-            <ul className="pdv-grade" ref={gradeRef}>
-              {produtosVisiveis.map((produto) => {
-                const drink = infoDrink(produto)
-                const estoque = estoqueDoCartao(produto, dosesDisponiveis(produto, produtosPorId, mlAberto), drink)
-                const noCarrinho = quantidadeNoCarrinho[produto.idProduto]
-                return (
-                  <li key={produto.idProduto}>
-                    <button
-                      type="button"
-                      className="pdv-card"
-                      onClick={() => adicionarAoCarrinho(produto)}
-                      disabled={Boolean(drink?.semComposicao)}
-                      title={
-                        drink?.semComposicao
-                          ? "Monte a composição do drink para vender"
-                          : `Adicionar ${produto.nome} (cód. ${produto.idProduto})`
-                      }
-                    >
-                      <span className="pdv-card-topo">
-                        <ImagemProduto produto={produto} />
-                        {estoque?.selo && (
-                          <span className={`selo ${estoque.selo.classe}`}>{estoque.selo.texto}</span>
-                        )}
-                      </span>
-                      <span className="pdv-card-nome">{produto.nome}</span>
-                      <span className="pdv-card-preco">
-                        <PrecoComPromocao preco={produto.preco} promocao={promocaoDe(produto.idProduto)} />
-                      </span>
-                      <span className="pdv-card-rodape">
-                        <span>{estoque?.texto ?? rotuloCategoria(categoriaDe(produto))}</span>
-                        {noCarrinho > 0 && (
-                          <span className="selo selo-marca">{noCarrinho} no carrinho</span>
-                        )}
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-
-          {produtosVisiveis.length < resultadosBusca.length && (
-            <button type="button" className="btn-secundario pdv-mostrar-mais" onClick={mostrarMais}>
-              Mostrar mais ({resultadosBusca.length - produtosVisiveis.length} restantes)
-            </button>
-          )}
-        </section>
-
-        <aside
-          className={`resumo-financeiro${lateralCabe ? " resumo-financeiro-fixo" : ""}`}
-          aria-label="Carrinho e pagamento"
-        >
-          <div className="pdv-lateral-corpo" ref={corpoLateralRef}>
-            <div className="pdv-carrinho">
-              <h2 className="pdv-carrinho-titulo">
-                <ShoppingCart size={18} aria-hidden="true" />
-                Carrinho
-                <span className="pdv-carrinho-contagem">
-                  {carrinho.length} {carrinho.length === 1 ? "item" : "itens"}
-                </span>
-              </h2>
-
-              {carrinho.length === 0 ? (
-                <p className="pdv-carrinho-vazio">Carrinho vazio. Clique em um produto ou busque e tecle Enter.</p>
-              ) : (
-                <ul
-                  className={`pdv-carrinho-lista${carrinho.length > LINHAS_CARRINHO_VISIVEIS ? " pdv-carrinho-lista-limitada" : ""}`}
-                  aria-label="Itens do carrinho"
-                  tabIndex={carrinho.length > LINHAS_CARRINHO_VISIVEIS ? 0 : undefined}
-                >
-                  {carrinho.map((item) => (
-                    <li
-                      key={item.idProduto}
-                      className={`pdv-carrinho-linha${itensBloqueados[item.idProduto] ? " item-bloqueado" : ""}`}
-                    >
-                      <span className="pdv-carrinho-nome">
-                        {item.nome}
-                        {promocaoDe(item.idProduto) && (
-                          <small className="pdv-promo-nome">Promoção: {promocaoDe(item.idProduto).promocao}</small>
-                        )}
-                        {itensBloqueados[item.idProduto] && (
-                          <small className="aviso-item-bloqueado" role="alert">{itensBloqueados[item.idProduto]}</small>
-                        )}
-                        {avisoSaldo(item) && <small className="pdv-aviso-saldo">{avisoSaldo(item)}</small>}
-                      </span>
-                      <span className="pdv-qtd" role="group" aria-label={`Quantidade de ${item.nome}`}>
+            {carrinho.length === 0 ? (
+              <section className="carrinho-vazio" role="status">
+                <div className="carrinho-vazio-icone">
+                  <ShoppingCart size={27} aria-hidden="true" />
+                </div>
+                <h3>Nenhum produto adicionado</h3>
+                <p>Busque um produto para iniciar a venda.</p>
+              </section>
+            ) : (
+              <table>
+                <thead>
+                  <tr>
+                    <th>Produto</th>
+                    <th>Qtd</th>
+                    <th>Subtotal</th>
+                    <th>Ações</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {carrinhoDaPagina.map((item) => (
+                    <tr key={item.idProduto}>
+                      <td>{item.nome}</td>
+                      <td className="qtd-controls">
                         <button
-                          type="button"
-                          className="btn-icone pdv-qtd-botao"
-                          aria-label={`Diminuir ${item.nome}`}
                           onClick={() => alterarQuantidade(item.idProduto, -1)}
                         >
-                          <Minus size={14} aria-hidden="true" />
+                          −
                         </button>
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          inputMode="numeric"
-                          className="pdv-qtd-valor pdv-qtd-input"
-                          aria-label={`Quantidade de ${item.nome}`}
-                          value={rascunhoQtd[item.idProduto] ?? String(item.quantidade)}
-                          onFocus={(e) => e.target.select()}
-                          onChange={(e) => digitarQuantidade(item.idProduto, e.target.value)}
-                          onBlur={() => descartarRascunho(item.idProduto)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault()
-                              descartarRascunho(item.idProduto)
-                            }
-                          }}
-                        />
+                        <span>{item.quantidade}</span>
                         <button
-                          type="button"
-                          className="btn-icone pdv-qtd-botao"
-                          aria-label={`Aumentar ${item.nome}`}
                           onClick={() => alterarQuantidade(item.idProduto, 1)}
                         >
-                          <Plus size={14} aria-hidden="true" />
+                          +
                         </button>
-                      </span>
-                      <span className="pdv-carrinho-subtotal">
-                        <PrecoComPromocao
-                          preco={Number(item.preco) * item.quantidade}
-                          promocao={promocaoDe(item.idProduto)}
-                          quantidade={item.quantidade}
-                        />
-                      </span>
-                      <button
-                        type="button"
-                        className="btn-icone btn-icone-perigo pdv-qtd-botao"
-                        aria-label={`Remover ${item.nome}`}
-                        onClick={() => removerDoCarrinho(item.idProduto)}
-                      >
-                        <Trash2 size={15} aria-hidden="true" />
-                      </button>
-                    </li>
+                      </td>
+                      <td>R$ {(item.preco * item.quantidade).toFixed(2)}</td>
+                      <td>
+                        <button
+                          className="btn-remover"
+                          onClick={() => removerDoCarrinho(item.idProduto)}
+                        >
+                          🗑
+                        </button>
+                      </td>
+                    </tr>
                   ))}
-                </ul>
-              )}
+                </tbody>
+              </table>
+            )}
+
+            <PaginacaoPdv
+              pagina={paginaCarrinhoAtual}
+              total={totalPaginasCarrinho}
+              onChange={setPaginaCarrinho}
+              rotulo="Páginas do carrinho"
+            />
+          </div>
+
+          <div className="itens-carrinho-footer">
+            <span>
+              {carrinho.reduce((total, item) => total + item.quantidade, 0)}{" "}
+              item(ns) no carrinho
+            </span>
+
+            <div className="pdv-total-visivel">
+              <span>Total da venda</span>
+
+              <strong translate="no">
+                {formatarDinheiro(resumo.totalCentavos)}
+              </strong>
             </div>
 
-            <div className="resumo-conteudo">
-              <h3 className="pdv-lateral-titulo">Resumo</h3>
-              <div className="financeiro-linha">
-                <span>Subtotal</span>
-                <strong>R$ {totalCarrinho.toFixed(2)}</strong>
-              </div>
-              {economiaPromocoes > 0 && (
-                <div className="financeiro-linha pdv-economia">
-                  <span>Promoções (já no subtotal)</span>
-                  <span>− R$ {economiaPromocoes.toFixed(2)}</span>
-                </div>
-              )}
+            <button
+              type="button"
+              className="btn-finalizar"
+              disabled={
+                processando ||
+                situacaoConsultaCaixa !== "pronto" ||
+                !caixaDaVenda ||
+                carrinho.length === 0 ||
+                Boolean(resumo.erro) ||
+                !responsavelVenda
+              }
+              onClick={() => dialogoPagamentoRef.current?.showModal()}
+            >
+              Ir para pagamento
+            </button>
+          </div>
+        </section>
 
-              {podeDarDesconto && (
-                <div className="bloco-desconto">
-                  <div className="campo-desconto">
-                    <label htmlFor="valor-desconto">Desconto</label>
-                    <div className="desconto-controles">
-                      <div className="desconto-tipo" role="group" aria-label="Tipo de desconto">
-                        <button
-                          type="button"
-                          className={descontoTipo === "VALOR" ? "ativo" : ""}
-                          aria-pressed={descontoTipo === "VALOR"}
-                          onClick={() => setDescontoTipo("VALOR")}
+        <dialog
+          ref={dialogoPagamentoRef}
+          className="resumo-financeiro pdv-dialogo pdv-dialogo-pagamento"
+          aria-labelledby="titulo-dialogo-pagamento"
+          onClick={fecharModalAoClicarFora}
+          onCancel={(event) => {
+            if (processando || travaFinalizacao.current) {
+              event.preventDefault();
+            }
+          }}
+        >
+          <header className="pdv-dialogo-cabecalho">
+            <h2 id="titulo-dialogo-pagamento">Pagamento da venda</h2>
+
+            <button
+              type="button"
+              disabled={processando}
+              onClick={() => dialogoPagamentoRef.current?.close()}
+            >
+              Voltar à venda
+            </button>
+          </header>
+          <h2>Resumo da venda</h2>
+
+          <div className="pdv-responsavel-venda">
+            <label htmlFor="responsavel-venda">Responsável pela venda</label>
+
+            <select
+              id="responsavel-venda"
+              value={idResponsavelVenda}
+              disabled={processando || !caixaDaVenda}
+              onChange={(event) => {
+                setIdResponsavelVenda(event.target.value);
+                setMensagem("");
+              }}
+            >
+              <option value="">Selecione o responsável</option>
+
+              {responsaveis.map((funcionario) => (
+                <option key={funcionario.id} value={String(funcionario.id)}>
+                  {funcionario.nome}
+                </option>
+              ))}
+            </select>
+
+            <small>
+              Operador do caixa: {operadorAtual?.nome ?? "Não identificado"}
+            </small>
+
+            {ultimaVenda?.responsavel &&
+              ultimaVenda.operador?.id === idOperadorAtual && (
+                <p aria-live="polite">
+                  Responsável pela última venda:{" "}
+                  <strong>{ultimaVenda.responsavel.nome}</strong>
+                </p>
+              )}
+          </div>
+
+          {carrinho.length > 0 && !resumo.erro && pagamento.erro && (
+            <p
+              role="status"
+              style={{
+                color: "#fde68a",
+                fontSize: "13px",
+                margin: 0,
+              }}
+            >
+              {pagamento.erro}
+            </p>
+          )}
+          {resumo.erro && (
+            <p
+              role="alert"
+              style={{
+                color: "#fca5a5",
+                fontSize: "13px",
+                margin: 0,
+              }}
+            >
+              {resumo.erro}
+            </p>
+          )}
+          <div className="financeiro-linha">
+            <span>Subtotal</span>
+            <strong translate="no">
+              {formatarDinheiro(resumo.subtotalCentavos)}
+            </strong>
+          </div>
+
+          {podeAplicarDesconto ? (
+            <label className="campo-desconto">
+              Desconto (R$)
+              <input
+                type="number"
+                min="0"
+                max={totalCarrinho}
+                step="0.01"
+                value={desconto}
+                disabled={carrinho.length === 0}
+                onChange={(event) => setDesconto(event.target.value)}
+                placeholder="0,00"
+              />
+            </label>
+          ) : (
+            <p
+              style={{
+                margin: 0,
+                color: "#aab4c0",
+                fontSize: "13px",
+              }}
+            >
+              Seu perfil não possui permissão para aplicar descontos.
+            </p>
+          )}
+
+          <div className="financeiro-linha total-final">
+            <span>Total</span>
+            <strong translate="no">
+              {formatarDinheiro(resumo.totalCentavos)}
+            </strong>{" "}
+          </div>
+
+          <div className="pagamento-form">
+            {!divisaoAtiva ? (
+              <>
+                <label htmlFor="forma-pagamento">Forma de pagamento</label>
+                <select
+                  id="forma-pagamento"
+                  value={formaPagamento}
+                  onChange={(e) => setFormaPagamento(e.target.value)}
+                  className="select-pagamento"
+                >
+                  <option value="PIX">PIX</option>
+                  <option value="Cartão de Crédito">Cartão de Crédito</option>
+                  <option value="Cartão de Débito">Cartão de Débito</option>
+                  <option value="Dinheiro">Dinheiro</option>
+                  <option value="Fiado">Fiado (Registrar pendência)</option>
+                </select>
+
+                {formaPagamento === "Dinheiro" && (
+                  <>
+                    <label htmlFor="valor-recebido">Valor recebido</label>
+                    <input
+                      id="valor-recebido"
+                      className="input-recebido"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={valorRecebido}
+                      onChange={(event) => setValorRecebido(event.target.value)}
+                      placeholder="0,00"
+                    />
+                    <div className="financeiro-linha troco-display">
+                      <span>Troco</span>
+                      <strong>R$ {troco.toFixed(2)}</strong>
+                    </div>
+                  </>
+                )}
+
+                {formaPagamento === "Fiado" && (
+                  <>
+                    <label
+                      className="cliente-fiado-label"
+                      htmlFor="cliente-fiado"
+                    >
+                      <User size={16} aria-hidden="true" />
+                      Cliente
+                    </label>
+                    <select
+                      id="cliente-fiado"
+                      className="select-pagamento"
+                      value={clienteSelecionado}
+                      onChange={(e) => setClienteSelecionado(e.target.value)}
+                    >
+                      <option value="">Selecione</option>
+                      {clientes.map((cliente) => (
+                        <option
+                          key={cliente.idCliente}
+                          value={cliente.idCliente}
                         >
-                          R$
-                        </button>
-                        <button
-                          type="button"
-                          className={descontoTipo === "PERCENTUAL" ? "ativo" : ""}
-                          aria-pressed={descontoTipo === "PERCENTUAL"}
-                          onClick={() => setDescontoTipo("PERCENTUAL")}
-                        >
-                          %
-                        </button>
-                      </div>
+                          {cliente.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  className="btn-dividir-pagamento"
+                  onClick={iniciarDivisaoPagamento}
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  Dividir pagamento
+                </button>
+              </>
+            ) : (
+              <div className="pagamentos-divididos">
+                <div className="pagamentos-divididos-cabecalho">
+                  <span>Formas de pagamento</span>
+                  <button
+                    type="button"
+                    className="btn-pagamento-unico"
+                    onClick={() => setDivisaoAtiva(false)}
+                  >
+                    Pagamento único
+                  </button>
+                </div>
+
+                {pagamentosDivididos.map((pagamento, index) => (
+                  <div className="pagamento-dividido-linha" key={pagamento.id}>
+                    <label className="pagamento-dividido-forma">
+                      <span>Forma {index + 1}</span>
+                      <select
+                        className="select-pagamento"
+                        value={pagamento.formaPagamento}
+                        onChange={(event) =>
+                          atualizarPagamentoDividido(
+                            pagamento.id,
+                            "formaPagamento",
+                            event.target.value,
+                          )
+                        }
+                      >
+                        <option value="PIX">PIX</option>
+                        <option value="Cartão de Crédito">Crédito</option>
+                        <option value="Cartão de Débito">Débito</option>
+                        <option value="Dinheiro">Dinheiro</option>
+                      </select>
+                    </label>
+
+                    <label className="pagamento-dividido-valor">
+                      <span>Valor</span>
                       <input
-                        id="valor-desconto"
                         type="number"
                         min="0"
-                        max={descontoTipo === "PERCENTUAL" ? 100 : undefined}
                         step="0.01"
-                        value={desconto}
-                        onChange={(event) => setDesconto(event.target.value)}
-                        placeholder={descontoTipo === "PERCENTUAL" ? "0" : "0,00"}
-                        aria-invalid={Boolean(erroDesconto)}
-                        aria-describedby={erroDesconto ? "erro-desconto" : undefined}
+                        value={pagamento.valor}
+                        onChange={(event) =>
+                          atualizarPagamentoDividido(
+                            pagamento.id,
+                            "valor",
+                            event.target.value,
+                          )
+                        }
+                        placeholder="0,00"
                       />
-                    </div>
+                    </label>
+
+                    <button
+                      type="button"
+                      className="btn-remover-pagamento"
+                      aria-label={`Remover forma ${index + 1}`}
+                      disabled={pagamentosDivididos.length <= 2}
+                      onClick={() =>
+                        setPagamentosDivididos((pagamentos) =>
+                          pagamentos.filter((item) => item.id !== pagamento.id),
+                        )
+                      }
+                    >
+                      <Trash2 size={16} aria-hidden="true" />
+                    </button>
                   </div>
-                  {erroDesconto ? (
-                    <p id="erro-desconto" className="erro-desconto" role="alert">{erroDesconto}</p>
-                  ) : descontoTipo === "PERCENTUAL" && descontoAplicado > 0 && (
-                    <p className="desconto-equivalente">− R$ {descontoAplicado.toFixed(2)}</p>
-                  )}
+                ))}
+
+                <button
+                  type="button"
+                  className="btn-adicionar-pagamento"
+                  onClick={adicionarPagamentoDividido}
+                  disabled={pagamentosDivididos.length >= 2}
+                >
+                  <Plus size={16} aria-hidden="true" />
+                  Adicionar forma
+                </button>
+
+                <div aria-live="polite">
+                  <div className="financeiro-linha divisao-restante">
+                    <span>Saldo restante</span>
+
+                    <strong translate="no">
+                      {formatarDinheiro(pagamento.restanteCentavos)}
+                    </strong>
+                  </div>
+
+                  <div className="financeiro-linha troco-display">
+                    <span>Troco em dinheiro</span>
+
+                    <strong translate="no">
+                      {formatarDinheiro(pagamento.trocoCentavos)}
+                    </strong>
+                  </div>
                 </div>
-              )}
-
-              <div className="pagamento-form">
-                {!divisaoAtiva ? (
-                  <>
-                    <label htmlFor="forma-pagamento">Forma de pagamento</label>
-                    <select
-                      id="forma-pagamento"
-                      value={formaPagamento}
-                      onChange={(e) => setFormaPagamento(e.target.value)}
-                      className="select-pagamento"
-                    >
-                      <option value="PIX">PIX</option>
-                      <option value="Cartão de Crédito">Cartão de Crédito</option>
-                      <option value="Cartão de Débito">Cartão de Débito</option>
-                      <option value="Dinheiro">Dinheiro</option>
-                      <option value="Fiado">Fiado (Registrar pendência)</option>
-                    </select>
-
-                    {formaPagamento === "Dinheiro" && (
-                      <>
-                        <label htmlFor="valor-recebido">Valor recebido</label>
-                        <input
-                          id="valor-recebido"
-                          className="input-recebido"
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={valorRecebido}
-                          onChange={(event) => setValorRecebido(event.target.value)}
-                          placeholder="0,00"
-                        />
-                        <div className="financeiro-linha troco-display">
-                          <span>Troco</span>
-                          <strong>R$ {troco.toFixed(2)}</strong>
-                        </div>
-                      </>
-                    )}
-
-                    {formaPagamento === "Fiado" && (
-                      <>
-                        <label className="cliente-fiado-label" htmlFor="cliente-fiado">
-                          <User size={16} aria-hidden="true" />
-                          Cliente
-                        </label>
-                        {clientesFiado.length === 0 ? (
-                          <p className="aviso aviso-alerta" role="status">
-                            Nenhum cliente liberado para fiado. Cadastre em Registro de Fiado.
-                          </p>
-                        ) : (
-                          <select
-                            id="cliente-fiado"
-                            className="select-pagamento"
-                            value={clientesFiado.some((cliente) => String(cliente.idCliente) === String(clienteSelecionado)) ? clienteSelecionado : ""}
-                            onChange={(e) => setClienteSelecionado(e.target.value)}
-                          >
-                            <option value="">Selecione</option>
-                            {clientesFiado.map((cliente) => (
-                              <option key={cliente.idCliente} value={cliente.idCliente}>
-                                {cliente.nome}
-                              </option>
-                            ))}
-                          </select>
-                        )}
-                      </>
-                    )}
-
-                    <button
-                      type="button"
-                      className="btn-dividir-pagamento"
-                      onClick={iniciarDivisaoPagamento}
-                    >
-                      <Plus size={16} aria-hidden="true" />
-                      Dividir pagamento
-                    </button>
-                  </>
-                ) : (
-                  <div className="pagamentos-divididos">
-                    <div className="pagamentos-divididos-cabecalho">
-                      <span>Formas de pagamento</span>
-                      <button
-                        type="button"
-                        className="btn-pagamento-unico"
-                        onClick={() => setDivisaoAtiva(false)}
-                      >
-                        Pagamento único
-                      </button>
-                    </div>
-
-                    {pagamentosDivididos.map((pagamento, index) => (
-                      <div className="pagamento-dividido-linha" key={pagamento.id}>
-                        <label className="pagamento-dividido-forma">
-                          <span>Forma {index + 1}</span>
-                          <select
-                            className="select-pagamento"
-                            value={pagamento.formaPagamento}
-                            onChange={(event) =>
-                              atualizarPagamentoDividido(
-                                pagamento.id,
-                                "formaPagamento",
-                                event.target.value
-                              )
-                            }
-                          >
-                            <option value="PIX">PIX</option>
-                            <option value="Cartão de Crédito">Crédito</option>
-                            <option value="Cartão de Débito">Débito</option>
-                            <option value="Dinheiro">Dinheiro</option>
-                          </select>
-                        </label>
-
-                        <label className="pagamento-dividido-valor">
-                          <span>Valor</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={pagamento.valor}
-                            onChange={(event) =>
-                              atualizarPagamentoDividido(
-                                pagamento.id,
-                                "valor",
-                                event.target.value
-                              )
-                            }
-                            placeholder="0,00"
-                          />
-                        </label>
-
-                        <button
-                          type="button"
-                          className="btn-remover-pagamento"
-                          aria-label={`Remover forma ${index + 1}`}
-                          disabled={pagamentosDivididos.length === 1}
-                          onClick={() =>
-                            setPagamentosDivididos((pagamentos) =>
-                              pagamentos.filter((item) => item.id !== pagamento.id)
-                            )
-                          }
-                        >
-                          <Trash2 size={16} aria-hidden="true" />
-                        </button>
-                      </div>
-                    ))}
-
-                    <button
-                      type="button"
-                      className="btn-adicionar-pagamento"
-                      onClick={adicionarPagamentoDividido}
-                      disabled={pagamentosDivididos.length >= 2}
-                    >
-                      <Plus size={16} aria-hidden="true" />
-                      Adicionar forma
-                    </button>
-
-                    <div className="financeiro-linha divisao-restante">
-                      <span>{restantePagamentoDividido > 0 ? "Falta" : "Excedente"}</span>
-                      <strong>
-                        R$ {Math.abs(restantePagamentoDividido).toFixed(2)}
-                      </strong>
-                    </div>
-                  </div>
-                )}
               </div>
-
-            </div>
-
-          </div>
-
-          {/* Rodapé: total e Finalizar sempre visíveis (sticky na borda de baixo da janela) */}
-          <div className="resumo-rodape" ref={rodapeLateralRef}>
-            <div className="financeiro-linha total-final">
-              <span>Total</span>
-              <strong>{erroDesconto ? "—" : `R$ ${totalComDesconto.toFixed(2)}`}</strong>
-            </div>
-            <button type="button" className="btn-finalizar" onClick={finalizarVenda} disabled={!caixaEfetivo || Boolean(erroDesconto) || fiadoSemCliente}>
-              <img src={iconMoney} alt="" />
-              Finalizar venda
-            </button>
-            {erroVenda && erroVenda.carrinho === carrinho && (
-              <p className="aviso aviso-perigo pdv-erro-venda" role="alert">{erroVenda.texto}</p>
-            )}
-            {mensagem && <div className="mensagem-pdv" role="status">{mensagem}</div>}
-            {ultimaVenda && podeVerComprovante && (
-              <button type="button" className="pdv-ver-comprovante" onClick={() => setComprovanteAberto(true)}>
-                Ver comprovante da venda #{ultimaVenda.id}
-              </button>
             )}
           </div>
-        </aside>
-      </div>
 
-      {comprovanteAberto && ultimaVenda && (
-        <DetalheVenda idVenda={ultimaVenda.id} onFechar={() => setComprovanteAberto(false)} />
-      )}
+          <button
+            type="button"
+            className="btn-finalizar"
+            onClick={finalizarVenda}
+            disabled={
+              processando ||
+              situacaoConsultaCaixa !== "pronto" ||
+              !caixaDaVenda ||
+              carrinho.length === 0 ||
+              Boolean(resumo.erro) ||
+              !pagamento.valido
+            }
+          >
+            <img src={iconMoney} alt="" />
+
+            {processando ? "Processando..." : "Finalizar venda"}
+          </button>
+          {mensagem && <div className="mensagem-pdv">{mensagem}</div>}
+          {ultimaVenda && (
+            <details className="pdv-ultima-venda">
+              <summary>
+                Última venda: {formatarDinheiro(ultimaVenda.totalCentavos)}
+              </summary>
+
+              <p>Operador: {ultimaVenda.operador.nome}</p>
+
+              <p>
+                Responsável: {ultimaVenda.responsavel?.nome ?? "Não registrado"}
+              </p>
+
+              <p>Troco: {formatarDinheiro(ultimaVenda.trocoCentavos)}</p>
+
+              <p>
+                {ultimaVenda.pago
+                  ? "Recebimento registrado."
+                  : "Fiado registrado como pendente."}
+              </p>
+            </details>
+          )}
+        </dialog>
+      </fieldset>
+      <section className="pdv-historico">
+
+        <h2>Última venda registrada nesta tela</h2>
+
+        {ultimasVendas.length === 0 ? (
+          <p>Nenhuma venda registrada nesta sessão da tela.</p>
+        ) : (
+          <div className="pdv-historico-tabela">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Data e hora</th>
+                  <th scope="col">Operador</th>
+                  <th scope="col">Responsável pela venda</th>
+                  <th scope="col">Total</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {ultimasVendas.map((venda) => (
+                  <tr key={venda.id}>
+                    <td>
+                      {venda.data
+                        ? new Date(venda.data).toLocaleString("pt-BR")
+                        : "—"}
+                    </td>
+                    <td>{venda.operador?.nome ?? "Não informado"}</td>
+                    <td>{venda.responsavel?.nome ?? "Não informado"}</td>
+                    <td>{formatarDinheiro(venda.totalCentavos)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
 
-// Imagem do produto no cartão; sem imagem, o ícone da categoria.
-function ImagemProduto({ produto }) {
-  if (produto.imagem) return <MiniaturaProduto key={produto.imagem} url={produto.imagem} tamanho={44} />
-  const Icone = ICONE_CATEGORIA[categoriaDe(produto)] ?? Package
-  return (
-    <span className="pdv-card-icone" aria-hidden="true">
-      <Icone size={22} />
-    </span>
-  )
-}
-
-// Preço cheio riscado + promocional (só exibição). Com quantidade, mostra os totais da linha.
-function PrecoComPromocao({ preco, promocao, quantidade = 1 }) {
-  if (!promocao) return <>R$ {Number(preco).toFixed(2)}</>
-  const cheio = Math.round(Number(promocao.precoCheio) * 100) * quantidade / 100
-  const promocional = Math.round(Number(promocao.precoPromocional) * 100) * quantidade / 100
-  return (
-    <span className="pdv-preco-promo" title={promocao.promocao ? `Promoção: ${promocao.promocao}` : undefined}>
-      <s>R$ {cheio.toFixed(2)}</s>
-      <strong>R$ {promocional.toFixed(2)}</strong>
-    </span>
-  )
-}
 
 export default VendasPage;

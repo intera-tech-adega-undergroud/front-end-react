@@ -9,6 +9,17 @@ const api = axios.create({
   timeout: API_TIMEOUT_MS,
 });
 
+// Anexa o token a toda requisição que ainda não traz o cabeçalho (as telas antigas passam o próprio
+// Authorization; o PDV novo usa só a instância). O login nunca leva token.
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem("tokenAdega");
+  const requisicaoDeLogin = (config.url ?? "").includes("/funcionarios/login");
+  if (token && !requisicaoDeLogin && !config.headers?.Authorization) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
 // Token vencido, inválido ou de usuário desativado: o back responde 401.
 // Limpa a sessão e volta para o login. O próprio login (senha errada) também
 // devolve 401, por isso fica de fora.
